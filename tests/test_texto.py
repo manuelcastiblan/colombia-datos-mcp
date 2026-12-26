@@ -61,15 +61,52 @@ def test_sanea_like_pliega_y_quita_comodines():
 
 def test_el_plegado_de_texto_libre_ocurre_en_el_servidor():
     filtro = socrata.filtro_texto_libre("nombre_entidad", "gobernacion")
-    # SoQL sí soporta replace(): plegar la COLUMNA es exacto, mientras que
-    # plegar solo el término se dejaba fuera las filas con tilde.
-    assert filtro.startswith("replace(")
-    assert "'Ó', 'O'" in filtro and "'Ñ', 'N'" in filtro
-    assert filtro.endswith("like '%GOBERNACION%'")
+    # Plegar la COLUMNA es exacto; plegar solo el término se dejaba fuera las
+    # filas con tilde.
+    assert filtro == "unaccent(upper(nombre_entidad)) like '%GOBERNACION%'"
 
 
 def test_texto_libre_escapa_las_comillas():
     assert "O''BRIEN" in socrata.filtro_texto_libre("proveedor_adjudicado", "O'Brien")
+
+
+def test_varias_palabras_se_buscan_por_separado_no_como_cadena_contigua():
+    """El fallo real: "Mónica Buendía" tiene que encontrar a Luz Mónica
+    Iguarán Buendía. Buscar la cadena contigua devolvía 7 filas de 39, todas de
+    otras dos mujeres, y nada avisaba de que faltaba ella."""
+    f = socrata.filtro_texto_libre("proveedor_adjudicado", "Mónica Buendía")
+    assert "like '%MONICA%'" in f
+    assert "like '%BUENDIA%'" in f
+    assert " AND " in f
+    # Lo que NO puede volver a aparecer: el nombre pegado en un solo patrón.
+    assert "%MONICA BUENDIA%" not in f
+
+
+def test_una_sola_palabra_se_comporta_igual_que_antes():
+    f = socrata.filtro_texto_libre("nombre_entidad", "gobernacion")
+    assert f.endswith("like '%GOBERNACION%'")
+    assert " AND " not in f
+    assert not f.startswith("(")
+
+
+def test_varias_palabras_van_entre_parentesis():
+    """Quien llama puede combinarlo con OR o con NOT sin pensar en la
+    precedencia. Hoy nadie lo necesita: es una garantía de la función."""
+    f = socrata.filtro_texto_libre("razon_social", "obras y vias")
+    assert f.startswith("(") and f.endswith(")")
+
+
+def test_cada_palabra_se_escapa_por_separado():
+    f = socrata.filtro_texto_libre("proveedor_adjudicado", "O'Brien y O'Hara")
+    assert "O''BRIEN" in f and "O''HARA" in f
+
+
+def test_texto_libre_vacio_o_solo_espacios_no_filtra():
+    assert socrata.filtro_texto_libre("nombre_entidad", "") == ""
+    assert socrata.filtro_texto_libre("nombre_entidad", "   ") == ""
+    # Un término que `sanea_like` deja vacío tampoco puede colar un `like '%%'`,
+    # que casaría con todo.
+    assert socrata.filtro_texto_libre("nombre_entidad", "%_%") == ""
 
 
 def test_filtro_en_usa_los_literales_exactos_y_escapa():

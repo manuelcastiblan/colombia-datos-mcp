@@ -51,19 +51,16 @@ async def test_la_resolucion_si_encuentra_atlantico():
 
 
 # ----------------------------------------------------- trampas de origen --
-async def test_soql_soporta_replace_anidado():
+async def test_soql_pliega_los_acentos_con_unaccent():
     """El plegado de acentos del texto libre depende de esto.
 
-    Si SoQL dejara de aceptar `replace()`, `filtro_texto_libre` volvería a
-    perder todas las filas con tilde y habría que rehacerlo.
+    Hasta la 0.19 eran siete `replace()` anidados porque este repositorio daba
+    por hecho que SoQL no tenía `unaccent()`. La tiene, y cubre además la tilde
+    grave que alguien teclea por error («GÒMEZ»), que los `replace()` perdían.
 
     La prueba lleva un `departamento='Atlántico'` delante que NO cambia el
-    resultado y sí el coste: el 19-nov-2026, la misma cuenta sin ese filtro
-    tardaba **70,9 s** sobre los 5,88 M de contratos y expiraba en el cliente,
-    mientras que con él tarda 8 s y devuelve las mismas 191.957 filas. El
-    supuesto que se vigila es que SoQL acepte `replace()` anidado, no que un
-    recorrido completo quepa en el timeout; pero conviene saber que el
-    plegado sobre esa tabla, sin ningún filtro selectivo delante, hoy no cabe.
+    resultado y sí el coste: sin él, la misma cuenta recorre los 5,9 M de
+    contratos y ha llegado a tardar 70,9 s.
     """
     campo = socrata.expr_sin_acentos("departamento")
     r = await socrata.consultar(reg.SECOP["contratos"].id,
@@ -78,6 +75,58 @@ async def test_soql_soporta_replace_anidado():
                                   seleccionar="count(*) as total",
                                   donde="departamento='Atlántico'")
     assert plegadas == int(lit["filas"][0]["total"])
+
+    signos = await socrata.consultar(
+        reg.DIVIPOLA_MUNICIPIOS.id, limite=1,
+        seleccionar="unaccent(upper('Gòmez Ñáñez Agüero')) as x, cod_mpio")
+    assert signos["filas"][0]["x"] == "GOMEZ NANEZ AGUERO"
+
+
+# ------------------------------------------- buscar nombres por el índice --
+DIA = "fecha_de_firma >= '2026-01-21' AND fecha_de_firma < '2026-01-22'"
+
+
+async def test_el_indice_de_texto_sigue_distinguiendo_tildes():
+    """Si dejara de distinguirlas sobraría preguntar por cada forma, y si
+    empezara a buscar por raíz o por fragmento entrarían nombres de más."""
+    async def filas(busca):
+        return await socrata.contar(reg.SECOP["contratos"].id, donde=DIA, busca=busca)
+    assert await filas("MUÑOZ") != await filas("MUNOZ")
+    # Proporción y no cero: siempre hay algún nombre cortado en la fuente.
+    assert await filas("RODRIGUE") < await filas("RODRIGUEZ") / 50
+
+
+async def test_buscar_un_nombre_da_lo_mismo_que_comparar_todos():
+    """La función entera contra la verdad: todos los nombres de un día, traídos
+    sin filtrar y comparados aquí."""
+    ds, campo = reg.SECOP["contratos"].id, "proveedor_adjudicado"
+    r = await socrata.consultar(ds, seleccionar=f"{campo}, count(*) as n", donde=DIA,
+                                agrupar=campo, ordenar="n DESC", limite=50_000)
+    assert 10_000 < len(r["filas"]) < 50_000
+    for termino in ("Diana Muñoz", "jose martinez"):
+        pedidas = texto.palabras(termino)
+        verdad = {f[campo]: int(f["n"]) for f in r["filas"]
+                  if texto.lleva_todas(f.get(campo), pedidas)}
+        hallados = await socrata.busca_nombres(ds, {campo: termino}, donde=DIA)
+        assert hallados.por_palabra
+        assert {k[0]: g["n"] for k, g in hallados.grupos.items()} == verdad, termino
+
+
+async def test_el_recuento_de_grupos_admite_entrar_por_el_indice():
+    """`SEARCH` solo se acepta después del GROUP BY. Si cambiara, el total de
+    grupos se quedaría en «desconocido» sin que nada fallara."""
+    n = await socrata.contar_grupos(
+        reg.SECOP["contratos"].id, "sector, count(*) as c", "sector",
+        donde=f"nombre_entidad is not null AND {DIA}", busca="HOSPITAL")
+    assert n and n > 1
+
+
+async def test_la_fecha_de_firma_trae_hora():
+    """Por eso `hasta` se lleva al final del día. Si dejara de traerla, pedir
+    por igualdad volvería a encontrar los contratos del día."""
+    ds = reg.SECOP["contratos"].id
+    assert await socrata.contar(ds, donde=DIA) > 10_000
+    assert await socrata.contar(ds, donde="fecha_de_firma = '2026-01-21'") < 100
 
 
 async def test_el_plegado_en_servidor_encuentra_mas_que_el_literal():
@@ -141,13 +190,16 @@ async def test_cada_alias_curado_sigue_encontrando_su_entidad():
 
     INVIAS y UNGRD figuran en SECOP con su sigla y nada más; expandirlas a su
     razón social daba cero.
+
+    Se buscan como los busca la herramienta. Con el recorrido completo eran ocho
+    pasadas por 5,9 M de filas, y en 60 noches de CI falló cuatro veces por
+    tiempo sin que ningún alias hubiera caducado.
     """
     fallidos = []
     for sigla, alias in reg.ALIAS_ENTIDADES.items():
-        r = await socrata.consultar(
-            reg.SECOP["contratos"].id, seleccionar="count(*) as total",
-            donde=socrata.filtro_texto_libre("nombre_entidad", alias))
-        if int(r["filas"][0]["total"]) == 0:
+        h = await socrata.busca_nombres(
+            reg.SECOP["contratos"].id, {"nombre_entidad": alias})
+        if not (h.grupos and h.por_palabra):
             fallidos.append(f"{sigla} -> {alias!r}")
     assert not fallidos, f"alias que ya no encuentran nada: {fallidos}"
 
@@ -155,10 +207,10 @@ async def test_cada_alias_curado_sigue_encontrando_su_entidad():
 async def test_rtvc_sigue_ausente_del_dataset_de_contratos():
     """Documenta por qué RTVC no está en ALIAS_ENTIDADES. Si algún día apareciera
     en contratos, habría que añadirlo."""
-    r = await socrata.consultar(
-        reg.SECOP["contratos"].id, seleccionar="count(*) as total",
-        donde=socrata.filtro_texto_libre("nombre_entidad", "RADIO TELEVISION"))
-    assert int(r["filas"][0]["total"]) == 0
+    for forma in ("TELEVISION", "TELEVISIÓN"):
+        assert await socrata.contar(
+            reg.SECOP["contratos"].id, busca=forma,
+            donde=socrata.filtro_texto_libre("nombre_entidad", "RADIO TELEVISION")) == 0
 
 
 # ------------------------------------------------------------- crimen ----

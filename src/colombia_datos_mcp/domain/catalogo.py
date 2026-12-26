@@ -15,7 +15,9 @@ from ..registry import datasets as reg
 
 AVISO_SIN_TOKEN = (
     "Sin SOCRATA_APP_TOKEN configurado: sujeto a throttling por IP. "
-    "El servidor funciona igual, pero con token es más estable."
+    "El servidor funciona igual, pero con token es más estable. "
+    "Se registra gratis en https://www.datos.gov.co/profile/edit/developer_settings "
+    "y se pasa en el `env` del cliente MCP."
 )
 
 

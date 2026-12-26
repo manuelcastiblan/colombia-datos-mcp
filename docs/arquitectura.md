@@ -39,6 +39,7 @@ dominio nunca llama a `httpx` y el adaptador nunca sabe qué es un contrato.
 | `domain/analisis.py` | Series temporales y perfilado de calidad, para cualquier dataset. |
 | `domain/crimen.py` | 23 datasets de MinDefensa: series, municipios y comparación entre años. |
 | `domain/exportar.py` | La única operación que escribe: descarga paginada a disco. |
+| `domain/nombres.py` | Lo que se le dice a quien busca por nombre: de quién es la cifra, y qué hay cuando no hay nada. |
 | `domain/agregacion.py` | Cuántos grupos hay de verdad. Lo usan las seis herramientas que agrupan; existe porque el mismo error apareció seis veces por separado. |
 | `domain/empresas.py` | RUES y Supersociedades: matrícula, establecimientos, estados financieros y ranking. |
 | `domain/integridad.py` | Las cinco fuentes de sanciones, y las cifras que explican por qué tres de ellas no sirven para lo que parece. |
@@ -399,10 +400,24 @@ La pieza menos obvia del servidor. Está explicada en
 [el README](../README.md#cómo-se-comparan-los-nombres) y vive en
 `core/texto.py` + `adapters/socrata.py`.
 
-En resumen: las columnas categóricas de la fuente **conservan los acentos**, y
-SoQL no tiene `unaccent()`. Para dominios enumerables se resuelve el término
-contra los valores canónicos y se filtra con `in (...)`; para texto libre se
-pliegan los acentos en el servidor con `replace()` anidado.
+En resumen: las columnas categóricas de la fuente **conservan los acentos** y su
+`like` los distingue. Para dominios enumerables se resuelve el término contra
+los valores canónicos y se filtra con `in (...)`. Para nombres,
+`socrata.busca_nombres` entra por el índice de texto de la fuente:
+
+1. Elige la palabra menos frecuente (`texto.pivote`) y pregunta por **cada forma**
+   en que puede estar escrita (`texto.variantes`), porque el índice distingue
+   `MUNOZ` de `MUÑOZ`. Las formas salen de contar 1,3 millones de palabras reales.
+2. Agrupa por nombre en vez de traer filas, y comprueba aquí que cada uno lleve
+   todas las palabras. De ahí sale el total, sin otra consulta.
+3. Pide las filas por igualdad contra esos nombres. Si la lista no cabe en la URL
+   —la fuente corta entre 13.326 y 16.647 caracteres—, vuelve a entrar por el
+   índice con las mismas condiciones; y si ni así es exacto, no pagina: lo dice.
+
+**Si falla una sola de las formas, se descarta todo lo que trajeron las demás.**
+Sin «MUÑOZ», las Dianas Muñoz de enero serían 1 contrato en vez de 115, y nada en
+la respuesta lo delataría. Lo que se dice sobre los nombres encontrados, o sobre
+que no haya ninguno, vive en `domain/nombres.py`.
 
 ---
 

@@ -238,7 +238,7 @@ Serie temporal sobre cualquier dataset.
 | `campo_fecha` | string | obligatorio | Debe ser de tipo `Calendar date`. |
 | `metrica` | string | `"count(*) as casos"` | El nombre de la columna sale del alias. |
 | `periodo` | string | `"anio"` | `anio`, `mes` o `dia`. |
-| `desde` / `hasta` | string | `""` | `YYYY-MM-DD`. |
+| `desde` / `hasta` | string | `""` | `YYYY-MM-DD`, los dos días incluidos. |
 | `donde` | string | `""` | `$where` adicional. |
 | `formato` | string | `"tabla"` | |
 | `grafica` | bool | `true` | |
@@ -294,13 +294,13 @@ Contratos de SECOP II (`jbjy-vk9h`, ~5,9 M filas).
 
 | Parámetro | Tipo | Defecto | Notas |
 |---|---|---|---|
-| `entidad` | string | `""` | Texto libre sobre `nombre_entidad`. |
+| `entidad` | string | `""` | Nombre: todas las palabras, enteras, en cualquier orden y con o sin tildes. |
 | `nit_entidad` | string | `""` | Se le quitan puntos y guiones. |
-| `proveedor` | string | `""` | Texto libre. |
+| `proveedor` | string | `""` | Nombre, igual que `entidad`. |
 | `documento_proveedor` | string | `""` | Cédula o NIT; solo dígitos. |
 | `departamento` | string | `""` | Dominio cerrado: se resuelve al valor canónico. |
 | `modalidad` | string | `""` | Dominio cerrado. |
-| `desde` / `hasta` | string | `""` | Sobre `fecha_de_firma`. |
+| `desde` / `hasta` | string | `""` | Sobre `fecha_de_firma`, los dos días incluidos. |
 | `valor_min` | number | `0` | Acepta `1000000`, `"1.000.000"` y `"$1.000.000"`. |
 | `valor_max` | number | `0` | Tope por arriba. Sirve para dejar fuera los ~3.450 valores imposibles. |
 | `detalle` | string | `"resumen"` | |
@@ -316,6 +316,13 @@ fuente, **no se consulta**: se devuelve cero explicando que el término no
 existe. Un cero silencioso es indistinguible de «no hay datos».
 
 Prefiere `nit_entidad` y `documento_proveedor` sobre los nombres: son exactos.
+
+**Un nombre casi nunca es de uno solo, y la respuesta lo dice.** Un nombre y un
+apellido corrientes fueron 39 contratos de once personas: el sobre las enumera con
+los suyos cada una, para que la cifra no se le atribuya a quien no es. Si ningún nombre lleva todas
+las palabras, el total es cero y se enseñan los que llevan la más distintiva.
+Con un nombre muy genérico no se puede paginar hasta el final: antes que repetir
+u omitir contratos, la herramienta pide que lo afines.
 
 ### `co_secop_buscar_procesos`
 
@@ -382,6 +389,10 @@ declara cuántas hay de verdad, porque aquí ocultar una y darlas por todas es
 lo más caro que puede pasar — eliges el NIT equivocado con confianza y
 contaminas cada consulta posterior.
 
+Si ninguna entidad lleva todas las palabras, enseña las que llevan la más
+distintiva, con su NIT. «Alcaldía de Medellín» da cero, y en la misma respuesta
+está DISTRITO ESPECIAL DE CIENCIA TECNOLOGIA E INNOVACION DE MEDELLIN.
+
 Tiene alias curados para **DANE, IGAC, ICBF, SENA, INVIAS, DIAN, ANLA, UNGRD**,
 verificados contra la fuente y revalidados a diario por la suite de contrato.
 
@@ -402,10 +413,10 @@ Totales de contratación por dimensión.
 |---|---|---|---|
 | `agrupar_por` | string | `"departamento"` | Lista cerrada, ver abajo. |
 | `metrica` | string | `"valor"` | `"valor"` ordena por importe; cualquier otro valor, por conteo. |
-| `entidad` | string | `""` | Filtra por `nombre_entidad`. |
+| `entidad` | string | `""` | Nombre, como en `co_secop_buscar_contratos`. |
 | `nit_entidad` | string | `""` | Filtra por NIT, **con y sin dígito de verificación**. |
 | `tipo` | string | `""` | Tipo de contrato, resuelto contra los valores reales. |
-| `desde` / `hasta` | string | `""` | Sobre `fecha_de_firma`. |
+| `desde` / `hasta` | string | `""` | Sobre `fecha_de_firma`, los dos días incluidos. |
 | `limite` | int | `20` | Tope 50. |
 | `formato` | string | `"tabla"` | `tabla`, `csv` o `json`. |
 | `grafica` | bool | `true` | Barras proporcionales a la métrica. |
@@ -743,7 +754,7 @@ con clase de identificación `NIT`, así que la forma del número no decide.
 
 | Parámetro | Defecto | Notas |
 |---|---|---|
-| `nombre` | `""` | Razón social; texto libre, tolerante a acentos. |
+| `nombre` | `""` | Razón social: todas las palabras, enteras, en cualquier orden y con o sin tildes. |
 | `documento` | `""` | Se busca en `nit` **y** en `numero_identificacion`. |
 | `estado` | `""` | `ACTIVA`, `CANCELADA`… resuelto contra los valores reales. |
 | `camara` | `""` | Va sin la palabra «Cámara»: `MEDELLIN PARA ANTIOQUIA`. |

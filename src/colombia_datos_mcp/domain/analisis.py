@@ -86,7 +86,7 @@ async def serie(dataset_id: str, campo_fecha: str, metrica: str = "count(*) as c
     if desde:
         partes.append(f"{campo_fecha} >= '{socrata.escapa(desde)}'")
     if hasta:
-        partes.append(f"{campo_fecha} <= '{socrata.escapa(hasta)}'")
+        partes.append(f"{campo_fecha} <= '{socrata.hasta_el_final(hasta)}'")
     filtro = " AND ".join(partes) or None
 
     # 2.000 periodos sobran para años y meses, pero NO para días: SECOP II

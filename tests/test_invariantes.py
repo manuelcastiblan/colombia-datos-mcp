@@ -118,7 +118,10 @@ CATALOGO_AMPLIO = {
 
 def _fila(i: int) -> dict:
     return {
-        "nombre_entidad": f"ENTIDAD {i}", "nit_entidad": f"80000{i}",
+        # Con las palabras que piden los CASOS: un nombre que no lleva lo buscado
+        # se descarta, aunque la fuente lo haya devuelto.
+        "nombre_entidad": f"MUNICIPIO {i}", "nit_entidad": f"80000{i}",
+        "razon_social": f"CONSTRUCTORA {i}",
         "documento_proveedor": f"9001234{i}", "proveedor_adjudicado": f"PROVEEDOR {i}",
         "valor_del_contrato": "12500000", "valor": "12500000", "v": "12500000",
         "fecha_de_firma": "2026-02-01T00:00:00.000", "tipo_de_contrato": "Suministros",
@@ -155,6 +158,9 @@ def _fuente_saturada(params):
 
 
 def _instala(monkeypatch):
+    # El cupo de nombres también se llena; con el real serían 50.000 filas
+    # inventadas por cada forma de escribir la palabra.
+    monkeypatch.setattr(socrata, "TOPE_NOMBRES", 50)
     monkeypatch.setattr(socrata, "_http", RedFalsa({
         "api/catalog/v1": CATALOGO_AMPLIO,
         "/resource/": _fuente_saturada,

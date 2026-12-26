@@ -21,7 +21,7 @@ puede dar por buena una cifra equivocada.
 flowchart TD
     inicio["Solo tienes un nombre"] --> conteo["buscar_contratos con proveedor<br/>detalle='conteo'"]
     conteo --> cuantos{"¿cuántos<br/>contratos?"}
-    cuantos -->|"cero"| apellidos["Prueba solo con los apellidos:<br/>la fuente puede guardarlos delante"]
+    cuantos -->|"cero"| apellidos["Quita palabras: la fuente puede<br/>tener un solo nombre o un apellido"]
     apellidos --> conteo
     cuantos -->|"alguno"| agrupa["Agrupa por documento_proveedor"]
     agrupa --> cedulas{"¿cuántas<br/>cédulas salen?"}
@@ -39,24 +39,27 @@ co_secop_buscar_contratos(proveedor="<nombre completo>", detalle="conteo")
 → 12 contratos
 ```
 
-**La trampa del orden.** El filtro busca la cadena completa como subcadena. La
-fuente suele registrar a las personas como `APELLIDO1 APELLIDO2 NOMBRE1 NOMBRE2`,
-así que buscar el nombre en orden natural devuelve cero. Si el conteo sale 0,
-prueba solo con los apellidos:
+**Las palabras que escribes se exigen todas.** El orden y las tildes dan igual,
+pero si la fuente la registró sin el segundo nombre, el nombre completo da cero.
+Quita palabras antes de concluir que no tiene contratos:
 
 ```python
 co_secop_buscar_contratos(proveedor="<los dos apellidos>", detalle="conteo")
 → 36 contratos    ← incluye otros homónimos de apellido
 ```
 
-**Confirma que es una sola persona.** Nombres iguales con cédulas distintas se
-mezclan sin avisar. Agrupa por documento:
+La respuesta enumera los nombres que casaron y cuántos contratos tiene cada uno,
+así que se ve enseguida si son de una persona o de once.
+
+**Confirma que es una sola persona.** Dos personas pueden llamarse exactamente
+igual, y eso el nombre no lo enseña. Agrupa por documento, con el nombre tal como
+salió en la respuesta anterior:
 
 ```python
 co_datos_agregar(dataset_id="jbjy-vk9h",
                  agrupar_por="documento_proveedor",
                  metricas="count(*) as contratos, sum(valor_del_contrato) as valor",
-                 donde="upper(proveedor_adjudicado) like '%<APELLIDOS NOMBRES>%'")
+                 donde="proveedor_adjudicado = '<nombre tal como salió>'")
 → una sola fila: una cédula · 12 contratos · $547.285.071
 ```
 

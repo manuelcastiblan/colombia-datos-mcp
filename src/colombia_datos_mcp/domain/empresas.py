@@ -24,6 +24,7 @@ Lo que este módulo absorbe, verificado contra la fuente el 05-nov-2026:
 
 from __future__ import annotations
 
+from . import nombres
 from ..adapters import socrata
 from ..core import format as fmt
 from ..core import nit as nit_mod
@@ -134,8 +135,6 @@ async def buscar(nombre: str | None = None, documento: str | None = None,
                 "`solo_juridicas=True` la búsqueda puede salir vacía aunque la "
                 "persona esté matriculada."
             )
-    if nombre:
-        partes.append(socrata.filtro_texto_libre("razon_social", nombre))
     if estado:
         cat = await socrata.filtro_categorico(RUES.id, "estado_matricula", estado)
         if cat.filtro is None:
@@ -159,14 +158,39 @@ async def buscar(nombre: str | None = None, documento: str | None = None,
                 "Van sin la palabra «Cámara»: «MEDELLIN PARA ANTIOQUIA».")
         partes.append(cat.filtro)
 
-    donde = " AND ".join(p for p in partes if p)
-    tope = min(int(limite), 100)
+    donde = " AND ".join(p for p in partes if p) or None
+    tope, offset = min(int(limite), 100), int(offset or 0)
+    hallados = None
+    if nombre:
+        # Por el índice y no recorriendo 9,4 M de matrículas: un apellido entre las
+        # sociedades tardaba 26,6 s y ahora 4,4 (medido el 26-dic-2026).
+        hallados = await socrata.busca_nombres(
+            RUES.id, {"razon_social": nombre}, donde=donde, ordenar="razon_social")
+        if not hallados.grupos:
+            return _sin_coincidencias(
+                nombres.explica_cero(hallados, {"razon_social": nombre}).rstrip("."),
+                RUES, _ATRIB_RUES,
+                "Se buscó solo entre sociedades y ESAL: un comerciante a título "
+                "personal no aparece aquí." if solo_juridicas else "")
+        if not hallados.por_palabra:
+            avisos.append(
+                f"Ninguna razón social lleva «{nombre}» con esas palabras completas: en "
+                "estas, alguna es solo el comienzo de otra.")
     columnas = (list(RUES.campos_resumen) if detalle != "completo" else None)
     if not solo_juridicas and columnas:
         columnas = columnas + ["categoria_matricula", "numero_identificacion"]
     seleccionar = ", ".join(dict.fromkeys(columnas)) if columnas else None
 
-    r = await socrata.consultar(RUES.id, seleccionar=seleccionar, donde=donde,
+    busca = None
+    if hallados:
+        donde, busca, exacta = hallados.seleccion(primeros=offset + tope)
+        if not exacta:
+            raise ErrorValidacion(
+                f"«{nombre}» corresponde a {fmt.numero(len(hallados.grupos))} razones "
+                f"sociales y no se puede paginar hasta la fila {offset} sin repetir u "
+                "omitir matrículas.",
+                "Afina el nombre, o acota por cámara o por estado.")
+    r = await socrata.consultar(RUES.id, seleccionar=seleccionar, donde=donde, busca=busca,
                                 ordenar="razon_social", limite=tope, offset=offset)
     filas = [{k: fmt.limpia_texto(v) if isinstance(v, str) else v
               for k, v in f.items()} for f in r["filas"]]
@@ -187,9 +211,19 @@ async def buscar(nombre: str | None = None, documento: str | None = None,
         avisos.append(privacidad.AVISO_CONSULTA_REDACTADA)
     sobre = Sobre(datos=filas, offset=offset, orden="razon_social",
                   consulta=consulta, fuente=_fuente(RUES, _ATRIB_RUES))
-    sobre.total = Total.cupo_entero(r["filas"], tope, offset=offset)
-    if not sobre.total.consta:
-        sobre.total = Total.contado(await socrata.contar(RUES.id, donde=donde))
+    if hallados:
+        # Con un nombre, `donde` es el de esta página, no el de todas: el total
+        # sale de sumar lo que tiene cada razón social.
+        sobre.total = (Total.desconocido() if hallados.lleno
+                       else Total.contado(hallados.total))
+        if hallados.lleno:
+            sobre.advertir(
+                f"Total desconocido: son más de {fmt.numero(socrata.TOPE_NOMBRES)} "
+                "razones sociales distintas. Afina el nombre.")
+    else:
+        sobre.total = Total.cupo_entero(r["filas"], tope, offset=offset)
+        if not sobre.total.consta:
+            sobre.total = Total.contado(await socrata.contar(RUES.id, donde=donde))
     sobre.advertir(AVISO_MATRICULA)
     for a in avisos:
         sobre.advertir(a)
