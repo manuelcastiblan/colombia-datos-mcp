@@ -875,11 +875,11 @@ pip install -e ".[dev]"
 ```
 
 ```bash
-pytest              # 351 pruebas, sin red
+pytest              # más de 500 pruebas sin red, en unos diez segundos
 ```
 
 ```bash
-pytest -m contrato  # 48 pruebas contra la API viva (~15 min)
+pytest -m contrato  # más de 70 contra la API viva, entre cinco y quince minutos
 ```
 
 Las fixtures son respuestas **reales** capturadas de la API el 18-ago-2026, con

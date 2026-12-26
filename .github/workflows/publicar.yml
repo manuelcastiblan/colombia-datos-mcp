@@ -1,0 +1,56 @@
+name: Publicar en PyPI
+
+# Al publicar una versión en GitHub (Releases → Publish). No lleva ninguna clave:
+# PyPI confía en este repositorio, este fichero y el entorno `pypi`, y eso se
+# configura una vez en la cuenta de PyPI. Ver «Publicar una versión» en
+# CONTRIBUTING.md.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  construir:
+    name: Probar y construir
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]" build twine
+      - name: La etiqueta coincide con la versión del paquete
+        env:
+          ETIQUETA: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(python -c "import colombia_datos_mcp as m; print(m.__version__)")
+          test "${ETIQUETA#v}" = "$version" || {
+            echo "::error::La etiqueta es $ETIQUETA y el paquete dice $version"; exit 1; }
+      - run: pytest -q
+      - run: python -m build
+      - run: twine check --strict dist/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: paquete
+          path: dist/
+          if-no-files-found: error
+
+  publicar:
+    name: Subir a PyPI
+    needs: construir
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/colombia-datos-mcp
+    permissions:
+      # El único permiso especial, y solo aquí: el job que ejecuta código del
+      # repositorio no puede pedir la identidad con la que se publica.
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: paquete
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1

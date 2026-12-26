@@ -1,14 +1,35 @@
 [project]
 name = "colombia-datos-mcp"
-dynamic = ["version"]
-description = "Servidor MCP unificado para datos públicos de Colombia"
-readme = "README.md"
+dynamic = ["version", "readme"]
+description = "Servidor MCP para los datos públicos de Colombia: contratación, presupuesto, sanciones, empresas, criminalidad y territorio"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Manuel Castiblanco" }]
+keywords = ["mcp", "colombia", "datos abiertos", "secop", "contratación pública",
+            "socrata", "open data"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "Natural Language :: Spanish",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+]
 # fastmcp 4 movió `ToolResult` de `fastmcp.tools.tool` a `fastmcp.tools`, así
 # que `>=2.0` a secas dejaba instalar una versión con la que el servidor no
 # arrancaba. El import prueba las dos rutas; esto deja constancia del motivo.
 dependencies = ["fastmcp>=2.0", "httpx>=0.27"]
+
+[project.urls]
+Repositorio = "https://github.com/manuelcastiblan/colombia-datos-mcp"
+"Documentación" = "https://github.com/manuelcastiblan/colombia-datos-mcp/tree/main/docs"
+Cambios = "https://github.com/manuelcastiblan/colombia-datos-mcp/blob/main/CHANGELOG.md"
+Incidencias = "https://github.com/manuelcastiblan/colombia-datos-mcp/issues"
 
 [project.scripts]
 colombia-datos-mcp = "colombia_datos_mcp.server:main"
@@ -17,11 +38,26 @@ colombia-datos-mcp = "colombia_datos_mcp.server:main"
 dev = ["pytest>=8", "pytest-asyncio>=0.23"]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27", "hatch-fancy-pypi-readme"]
 build-backend = "hatchling.build"
+
+# El README enlaza a docs/ con rutas relativas, que en PyPI no llevan a ningún
+# sitio. Se vuelven absolutas al construir y el fichero se queda como está.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|#)([^)]+)\)'
+replacement = '](https://github.com/manuelcastiblan/colombia-datos-mcp/blob/main/\1)'
 
 [tool.hatch.version]
 path = "src/colombia_datos_mcp/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "docs", "README.md", "CHANGELOG.md", "LICENSE"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/colombia_datos_mcp"]
