@@ -48,8 +48,9 @@ CÓMO TRABAJAR AQUÍ
    Buscar "modificaciones" en el catálogo devuelve cero resultados.
 8. Los códigos DIVIPOLA son TEXTO de 5 dígitos con ceros a la izquierda
    ("05", "08"). Tratarlos como enteros rompe todos los joins.
-9. Los montos son nominales y sin deflactar. No compares valores entre años
-   distintos sin advertirlo.
+9. Los montos son nominales. Antes de comparar años distintos pásalos por
+   co_macro_deflactar, que los lleva a pesos de un mismo mes, o advierte que
+   no lo hiciste.
 10. Escribe los nombres con tilde o sin ella y en cualquier orden. Se exigen
    TODAS las palabras, enteras: si da cero, lee los nombres parecidos que
    propone la respuesta o quita palabras antes de decir que no hay contratos.
@@ -87,8 +88,8 @@ Dilo cuando te lo pidan, en vez de buscar un sustituto que no lo es:
 - NO hay población municipal total, así que NO hay tasas por 100.000
   habitantes. El DANE no publica las proyecciones por API. Lo único parecido es
   la población de 5 a 16 años del MinEducación, que no sirve de denominador.
-- NO hay IPC, así que los montos siguen sin deflactar. Lo que sí hay es la TRM
-  (co_macro_convertir), que da una segunda unidad, no un deflactor.
+- NO hay IPC por ciudad ni por producto, solo el total nacional: con ese
+  deflacta co_macro_deflactar.
 - NO hay expediente judicial —la consulta de procesos de la Rama, la
   Registraduría, el RUNT, el SIMIT ni el Boletín de Deudores Morosos: eso
   solo se consulta por formulario web con captcha—. Lo que SÍ hay es el SPOA
@@ -716,12 +717,29 @@ async def co_macro_convertir(monto: float, fecha: str,
 
     Es la segunda unidad para los montos de SECOP, que son nominales. **No es
     deflactar**: el dólar también cambia de valor, así que dos cifras en
-    dólares de años distintos siguen sin ser comparables en poder de compra. El
-    IPC del DANE no tiene API abierta.
+    dólares de años distintos siguen sin ser comparables en poder de compra.
+    Para eso está co_macro_deflactar.
 
     `hacia`: "usd" (de pesos a dólares) o "cop" (al revés).
     """
     return await _ejecuta(macro.convertir(monto, fecha, hacia=hacia))
+
+
+@mcp.tool(annotations=SOLO_LECTURA)
+async def co_macro_deflactar(montos: dict[str, float], a_pesos_de: str = "",
+                             formato: str = "tabla") -> ToolResult:
+    """Pasa montos de fechas distintas a pesos de una misma fecha, con el IPC.
+
+    Úsala antes de decir que algo subió o bajó entre años: Guaduas duplicó su
+    presupuesto de 2023 a 2026, y descontada la inflación creció el 69 %.
+
+    `montos` va de periodo a cifra, todos en una llamada:
+    {"2023": 51503601707, "2026-05": 80000000}. Un año entero usa el IPC promedio
+    de ese año, y un mes o una fecha, el de su mes.
+
+    `a_pesos_de`: el año o el mes de destino. Vacío, el último publicado.
+    """
+    return await _ejecuta(macro.deflactar(montos, a_pesos_de=a_pesos_de, formato=formato))
 
 
 @mcp.tool(annotations=SOLO_LECTURA)

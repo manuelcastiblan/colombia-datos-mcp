@@ -643,7 +643,8 @@ async def agregar(agrupar_por="departamento", metrica="valor", donde_entidad=Non
                                  seleccionar=seleccionar, agrupar=campo, donde=donde,
                                  busca=busca)
     _advierte_absurdos(sobre, absurdos, global_)
-    sobre.advertir("Montos nominales sin deflactar: no compares valores entre años distintos sin ajustar.")
+    sobre.advertir("Montos nominales, en pesos de cada año. Para comparar años distintos hay "
+                   "que deflactarlos: co_macro_deflactar.")
     if not donde:
         sobre.advertir("Agregación sobre el dataset completo (~5,9 M filas): puede agotar el tiempo.")
     return sobre.render(lambda f: fmt.tabla_markdown(f), formato=formato)

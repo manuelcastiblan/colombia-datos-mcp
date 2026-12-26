@@ -462,7 +462,7 @@ async def test_convertir_calcula_y_declara_que_no_es_deflactar(monkeypatch):
     r = await macro.convertir(1_000_000_000, "2024-01-20")
     assert "250.000,00" in r["texto"]
     assert "NO es deflactar" in r["texto"]
-    assert "IPC" in r["texto"]
+    assert "co_macro_deflactar" in r["texto"]
 
 
 async def test_convertir_al_reves(monkeypatch):

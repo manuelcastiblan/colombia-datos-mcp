@@ -74,6 +74,7 @@ EXENTAS = {
     "co_dossier_documento": "una fila por ámbito de una lista fija; no hay `$limit` que llenar",
     "co_integridad_screening": "sus filas de resumen son una por fuente, lista fija; los detalles declaran el total con Total.union",
     "co_macro_convertir": "una sola fila calculada; ya usa mostrar_conteo=False",
+    "co_macro_deflactar": "una fila por cada monto que le pasan; no trae filas de la fuente",
 }
 
 

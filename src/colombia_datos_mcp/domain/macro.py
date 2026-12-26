@@ -1,13 +1,13 @@
-"""TRM y tasas de interés de la Superfinanciera.
+"""Lo que vale un peso: IPC, TRM y tasas de interés.
 
-Existe por una carencia que el servidor arrastra desde el principio y declara
-en cada respuesta de SECOP: **los montos son nominales y sin deflactar**. El
-arreglo natural sería el IPC del DANE, y no hay forma de traerlo: ni el DANE ni
-el Banco de la República publican sus series por API REST abierta, y en
-`datos.gov.co` no están. Lo que sí hay es la TRM certificada por la
-Superfinanciera, con la que un monto se puede expresar en dólares de la fecha
-en que se firmó. No es un deflactor —el dólar también se mueve— pero es una
-segunda unidad con la que comparar, y es verificable.
+Existe porque **los montos de casi todas las fuentes son nominales**, y mil
+millones de 2019 no son los de hoy. Durante meses este servidor dijo que no había
+con qué deflactarlos: ni el DANE ni el Banco de la República publican el IPC por
+API, y en `datos.gov.co` no está. Lo sirve el Banco Mundial, y coincide con el
+del DANE al segundo decimal (`adapters/bancomundial.py`).
+
+La TRM de la Superfinanciera es otra cosa: expresa un monto en dólares de su
+fecha. No es un deflactor, porque el dólar también se mueve.
 
 **La trampa de la TRM es que una fila cubre varios días.** La tasa de un
 viernes rige sábado y domingo, y la fuente lo expresa con `vigenciadesde` y
@@ -19,9 +19,10 @@ hasta el 22. Toda consulta por fecha busca el rango que la contiene.
 from __future__ import annotations
 
 import datetime
+import re
 
 from . import agregacion
-from ..adapters import socrata
+from ..adapters import bancomundial, socrata
 from ..core import format as fmt
 from ..core.envelope import Fuente, Sobre, Total
 from ..core.errors import ErrorNoEncontrado, ErrorValidacion
@@ -36,8 +37,7 @@ TASAS = reg.MACRO["tasas_captacion"]
 AVISO_NO_DEFLACTOR = (
     "Convertir a dólares NO es deflactar. El dólar también cambia de valor, así "
     "que dos cifras en dólares de años distintos siguen sin ser directamente "
-    "comparables en poder de compra. Es una segunda unidad verificable, no un "
-    "índice de precios: el IPC del DANE no tiene API abierta."
+    "comparables en poder de compra. Para eso, co_macro_deflactar."
 )
 
 
@@ -144,6 +144,106 @@ async def trm(fecha: str = "", desde: str = "", hasta: str = "",
     for n in TRM.notas:
         sobre.advertir(n)
     return sobre.render(lambda x: fmt.tabla_markdown(x), formato=formato)
+
+
+_MES = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
+
+
+def _periodo(valor, etiqueta: str) -> str:
+    """«2023», «2023-05» o «2023-05-10»; de una fecha interesa su mes."""
+    p = str(valor or "").strip()
+    if re.fullmatch(r"(19|20)\d\d", p) or _MES.fullmatch(p):
+        return p
+    if re.fullmatch(r"\d{4}-\d{2}", p):
+        raise ErrorValidacion(f"{etiqueta}: mes inválido, {valor!r}.", "Va del 01 al 12.")
+    return _normaliza_fecha(p, f"{etiqueta}: fecha")[:7]
+
+
+def _nivel(serie: dict[str, float], periodo: str) -> tuple[float | None, int]:
+    """El IPC del periodo y cuántos meses lo forman: un año es el promedio de los suyos.
+
+    El promedio y no diciembre, porque un presupuesto o la suma de los contratos de
+    un año se gastan a lo largo del año, y no a los precios del último mes.
+    """
+    meses = [v for m, v in serie.items() if m.startswith(periodo)]
+    return (sum(meses) / len(meses), len(meses)) if meses else (None, 0)
+
+
+async def deflactar(montos: dict[str, float], a_pesos_de: str = "", formato: str = "tabla"):
+    """Pasa montos de fechas distintas a pesos de una misma fecha.
+
+    `montos` va de periodo a cifra: `{"2023": 51503601707, "2026-05-10": 80000000}`.
+    Un año vale el IPC promedio de ese año; una fecha, el de su mes.
+    """
+    if not isinstance(montos, dict) or not montos:
+        raise ErrorValidacion(
+            "Faltan los montos.",
+            'Pásalos por periodo: {"2023": 51503601707, "2024-05": 80000000}.')
+    pedidos = []
+    for periodo, monto in montos.items():
+        valor = fmt.a_numero(monto)
+        if valor is None:
+            raise ErrorValidacion(f"Monto no numérico en {periodo}: {monto!r}.",
+                                  "Pásalo como número, sin separadores de miles.")
+        pedidos.append((_periodo(periodo, "Periodo"), str(periodo).strip(),
+                        valor if valor % 1 else int(valor)))
+    pedidos.sort()
+
+    serie = await bancomundial.ipc()
+    ultimo = next(reversed(serie))
+    destino = _periodo(a_pesos_de, "a_pesos_de") if a_pesos_de else ultimo
+    nivel_destino, meses_destino = _nivel(serie, destino)
+    if nivel_destino is None:
+        raise ErrorNoEncontrado(
+            f"No hay IPC de {destino}.",
+            f"La serie va de {next(iter(serie))} a {ultimo}, y se publica con meses de retraso.")
+
+    texto = formato == "tabla"
+    base = serie["2018-12"]
+    filas, sin_ipc, incompletos, primero = [], [], [], None
+    for periodo, escrito, monto in pedidos:
+        nivel, meses = _nivel(serie, periodo)
+        fila = {"periodo": escrito, "monto": fmt.moneda(monto) if texto else monto}
+        if nivel is None:
+            sin_ipc.append(escrito)
+            filas.append(fila | {"IPC": "sin publicar" if texto else None})
+            continue
+        if len(periodo) == 4 and meses < 12:
+            incompletos.append(f"{periodo} ({meses} meses)")
+        factor = nivel_destino / nivel
+        real = monto * factor
+        fila |= {"IPC": _dec(nivel / base * 100, 2, texto), "factor": _dec(factor, 4, texto),
+                 f"en pesos de {destino}": fmt.moneda(real) if texto else round(real)}
+        if len(pedidos) > 1:
+            primero = primero or (monto, real, escrito)
+            fila |= {f"%_{cual}": _dec((v / v0 - 1) * 100, 1, texto) if v0 else None
+                     for cual, v, v0 in (("nominal", monto, primero[0]), ("real", real, primero[1]))}
+        filas.append(fila)
+
+    sobre = Sobre(datos=filas, total=Total.completo(len(filas)), mostrar_conteo=False,
+                  orden="periodo", consulta=bancomundial.CONSULTA,
+                  fuente=Fuente(id=bancomundial.SERIE,
+                                nombre="IPC mensual de Colombia (Banco Mundial, Global "
+                                       "Economic Monitor)", atribucion="Banco Mundial"))
+    if sin_ipc:
+        sobre.advertir(f"Sin IPC todavía para {', '.join(sin_ipc)}: el último publicado es "
+                       f"{ultimo}. Esos montos quedan sin convertir.")
+    if len(destino) == 4 and meses_destino < 12:
+        incompletos.append(f"{destino} ({meses_destino} meses)")
+    if incompletos:
+        sobre.advertir("Años con el promedio de los meses que hay: "
+                       + ", ".join(dict.fromkeys(incompletos)) + ".")
+    if primero:
+        sobre.advertir(f"`%_nominal` y `%_real` comparan cada monto con el de {primero[2]}.")
+    sobre.advertir(
+        "IPC total nacional, con diciembre de 2018 = 100. Un año vale el promedio de sus "
+        "meses, y una fecha, su mes. Mide lo que compra un hogar: para el costo de una obra "
+        "el DANE tiene índices propios, que no publica por API.")
+    return sobre.render(lambda x: fmt.tabla_markdown(x), formato=formato)
+
+
+def _dec(valor: float, decimales: int, texto: bool):
+    return f"{valor:.{decimales}f}".replace(".", ",") if texto else round(valor, decimales)
 
 
 async def convertir(monto: float, fecha: str, hacia: str = "usd"):
