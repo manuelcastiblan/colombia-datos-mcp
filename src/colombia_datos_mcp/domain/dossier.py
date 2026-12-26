@@ -12,9 +12,14 @@ con el resto y lo dice en esa línea, porque con seis backends el fallo parcial
 es el caso normal y no hay razón para que tumbe la respuesta entera.
 
 La regla de privacidad no cambia aquí: si el documento es de una persona
-natural, el dossier entero pide finalidad antes de devolver nada. Cruzar cinco
+natural, el dossier entero pide finalidad antes de devolver nada. Cruzar varias
 fuentes sobre una persona es más invasivo que consultar una, no menos, así que
 la puerta es la misma y está igual de cerrada.
+
+De una persona se miran además sus cargos de exposición política y sus
+declaraciones de conflicto de interés. Ninguna de las dos es una falta —la
+primera es haber tenido un cargo, y la segunda, cumplir la ley—, y cada línea lo
+dice, porque leída junto a las sanciones cualquier cosa parece una.
 """
 
 from __future__ import annotations
@@ -32,6 +37,8 @@ from . import empresas, integridad
 
 CONTRATOS = reg.SECOP["contratos"]
 INTEGRADO = reg.SECOP["integrado"]
+PEP = reg.EMPLEO["pep"]
+CONFLICTOS = reg.EMPLEO["conflictos"]
 
 
 def _literales_texto(documento: str) -> str:
@@ -73,6 +80,50 @@ async def _seguro(corrutina, etiqueta: str):
         return await corrutina, None
     except Exception as e:                                    # noqa: BLE001
         return None, f"no consultable ({type(e).__name__})"
+
+
+# Declaraciones que se piden de una persona: el dossier dice cuántas y la última.
+TOPE_DECLARACIONES = 50
+
+
+async def _funcion_publica(cedula: str) -> list[tuple]:
+    """Los cargos y las declaraciones de una persona natural.
+
+    Con la cédula tal cual, sin la variante con dígito de verificación: estas dos
+    fuentes son de personas, y una cédula no lo tiene.
+    """
+    pep, conflictos = await asyncio.gather(
+        _seguro(socrata.consultar(
+            PEP.id, seleccionar="denominacion_cargo, nombre_entidad, fecha_vinculacion",
+            donde=f"numero_documento = {cedula}", ordenar="fecha_vinculacion DESC",
+            limite=TOPE_DECLARACIONES), "PEP"),
+        _seguro(socrata.consultar(
+            CONFLICTOS.id, seleccionar="nombre_entidad, tipo_declaracion, fecha_publicac_declarac",
+            donde=f"numero_documento = '{cedula}'", ordenar="fecha_publicac_declarac DESC",
+            limite=TOPE_DECLARACIONES), "conflictos"))
+
+    def bloque(ambito, ds, leido, que, vacio, frase):
+        r, motivo = leido
+        if motivo or not r["filas"]:
+            return (ambito, ds, motivo or vacio), None if motivo else r["consulta"]
+        n = len(r["filas"])
+        cuantas = f"{n} o más" if n >= TOPE_DECLARACIONES else str(n)
+        return (ambito, ds, f"{cuantas} {que} · {frase(r['filas'][0])}"), r["consulta"]
+
+    limpia = fmt.limpia_texto
+    return [
+        bloque("Exposición política (PEP)", PEP, pep, "cargo(s)",
+               "no figura — la lista guarda los cargos de los últimos dos años",
+               lambda f: f"el último, {limpia(f.get('denominacion_cargo'))} en "
+                         f"{limpia(f.get('nombre_entidad'))} desde "
+                         f"{fmt.fecha(f.get('fecha_vinculacion'))}. Es un cargo, no una falta"),
+        bloque("Conflictos de interés", CONFLICTOS, conflictos, "declaración(es)",
+               "sin declaraciones — la ley las pide a servidores y a contratistas",
+               lambda f: f"la última, {limpia(f.get('tipo_declaracion')).lower()}, del "
+                         f"{fmt.fecha(f.get('fecha_publicac_declarac'))} en "
+                         f"{limpia(f.get('nombre_entidad'))}. Declarar es cumplir la ley; lo que "
+                         "declaró, con co_datos_consultar"),
+    ]
 
 
 async def de_documento(documento: str, finalidad: str | None = None,
@@ -205,6 +256,12 @@ async def de_documento(documento: str, finalidad: str | None = None,
             hallazgo = "0 registros"
         bloques.append((etiqueta, f"{ds.nombre.split(' - ')[0]} · {ds.id}", hallazgo))
 
+    # ------------------------------------------------- 6. función pública
+    if not juridica:
+        for (ambito, ds, hallazgo), consulta in await _funcion_publica(d):
+            bloques.append((ambito, f"Función Pública · {ds.id}", hallazgo))
+            consultas += [consulta] if consulta else []
+
     filas = [{"ámbito": a, "fuente": f, "hallazgo": h} for a, f, h in bloques]
     filas = privacidad.redacta_filas(filas, persona_juridica=juridica)
 
@@ -228,12 +285,12 @@ async def de_documento(documento: str, finalidad: str | None = None,
         sobre.advertir(aviso_clasificacion)
     sobre.advertir(
         "Esas líneas son TODO lo que este servidor sabe mirar. No incluye "
-        "el expediente judicial, la Registraduría, el RUNT, el SIMIT ni el "
-        "Boletín de Deudores Morosos: esas fuentes solo se consultan por "
-        "formulario web con captcha. Las sanciones a contadores tampoco: la "
-        "Junta Central de Contadores cerró su dataset. Ni el SPOA de la Fiscalía, "
-        "que sí está en el servidor pero no es cruzable por documento: sus "
-        "identificadores vienen anonimizados.")
+        "el expediente judicial, la Registraduría, el RUNT, lo que se debe en el "
+        "SIMIT ni el Boletín de Deudores Morosos: esas fuentes solo se consultan "
+        "por formulario web con captcha. Las sanciones a contadores tampoco: la "
+        "Junta Central de Contadores cerró su dataset. Y hay dos que sí están en el "
+        "servidor y no se cruzan por documento: el SPOA de la Fiscalía, que viene "
+        "anonimizado, y las multas de tránsito, que van por placa.")
     sobre.advertir(
         "El cruce es por número de documento en sus dos formas (con y sin "
         "dígito de verificación). Una empresa que opere con otro NIT, o un "

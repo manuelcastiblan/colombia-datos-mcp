@@ -429,7 +429,7 @@ async def _en_que_se_va(e: directorio.Entidad, anio, trimestre, desglose: str,
         sobre.advertir(
             "«Gastos de personal» es solo la planta. Los contratistas por prestación de "
             "servicios no están ahí: se pagan por bienes y servicios y, sobre todo, por "
-            "inversión.")
+            "inversión. Para contarlos, co_empleo_publico.")
     if not con_presupuesto:
         sobre.advertir(f"El presupuesto no se aprueba por {desglose}: esto es solo lo "
                        "gastado, y su porcentaje pagado es sobre lo comprometido.")

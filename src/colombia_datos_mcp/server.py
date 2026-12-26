@@ -21,14 +21,15 @@ from . import __version__
 from .adapters import socrata
 from .core.errors import CoDatosError
 from .core import privacidad
-from .domain import (analisis, catalogo, crimen, dossier, educacion, empresas,
-                     exportar, geo, integridad, macro, presupuesto, secop, territorio)
+from .domain import (analisis, catalogo, crimen, dossier, educacion, empleo,
+                     empresas, exportar, geo, integridad, macro, presupuesto, secop,
+                     territorio)
 from .registry import datasets as reg
 
 PLAYBOOK = """
 Servidor de datos públicos de Colombia: catálogo nacional, contratación,
-presupuesto, criminalidad, territorio, registro mercantil, sanciones,
-educación y macro.
+presupuesto, empleo público, criminalidad, territorio, registro mercantil,
+sanciones, educación y macro.
 
 CÓMO TRABAJAR AQUÍ
 
@@ -66,6 +67,8 @@ CÓMO TRABAJAR AQUÍ
 13. Los contratos no dicen cuánta plata tenía la entidad ni cuánta pagó. Eso es
    co_presupuesto_ejecucion para municipios, departamentos y sus entidades, y
    co_presupuesto_nacion para ministerios e institutos nacionales.
+14. «Cuánta gente trabaja en» una entidad son dos cifras, la planta y los
+   contratistas, y suelen ser más los segundos. co_empleo_publico da las dos.
 
 DATOS DE PERSONAS
 
@@ -77,7 +80,7 @@ expuestas políticamente (34.359) y las declaraciones de conflicto de interés
 la segunda es cumplir la ley—, y hay que decirlo al citarlas.
 
 - Agregar no pide permiso, salvo que cada grupo sea una persona: agrupar por
-  cédula o por nombre es listarlas. co_integridad_panorama y
+  cédula o por nombre es listarlas. co_integridad_panorama, co_empleo_publico y
   co_educacion_saber11 responden sobre poblaciones y no identifican a nadie.
 - Identificar a una persona natural EXIGE declarar `finalidad`:
   investigacion, periodismo, control_fiscal o debida_diligencia. NO te la
@@ -557,7 +560,9 @@ async def co_dossier_documento(documento: str, finalidad: str = "",
     Cruza registro mercantil (RUES), contratación estatal (SECOP II), estados
     financieros y ranking (Supersociedades) y las fuentes de sanciones, y
     **enumera lo que miró**: el alcance de la búsqueda queda escrito junto al
-    resultado, así que un cero se puede interpretar.
+    resultado, así que un cero se puede interpretar. De una persona natural mira
+    además si ha tenido un cargo de exposición política y si ha declarado
+    conflictos de interés; ninguna de las dos cosas es una falta.
 
     Empieza por aquí cuando te pregunten por una empresa, y baja al detalle
     después. Cada bloque falla por su cuenta: si una fuente cae, el resto sale.
@@ -709,7 +714,7 @@ async def co_territorio_desempeno(municipio: str = "", departamento: str = "",
         grafica=grafica))
 
 
-# ----------------------------------------------- presupuesto ----
+# ----------------------------------------------- presupuesto y empleo público ----
 @mcp.tool(annotations=SOLO_LECTURA)
 async def co_presupuesto_ejecucion(entidad: str = "", departamento: str = "",
                                    anio: int = 0, trimestre: int = 0,
@@ -757,6 +762,23 @@ async def co_presupuesto_nacion(entidad: str = "", sector: str = "", tipo: str =
         entidad=entidad or None, sector=sector or None, tipo=tipo or None,
         anio=anio or None, mes=mes or None, desglose=desglose, limite=limite,
         offset=offset, formato=formato))
+
+
+@mcp.tool(annotations=SOLO_LECTURA)
+async def co_empleo_publico(entidad: str = "", departamento: str = "", fecha: str = "",
+                            formato: str = "tabla") -> ToolResult:
+    """Cuánta gente trabaja en una entidad pública: su planta y sus contratistas.
+
+    La planta sale de Función Pública (SIGEP) y las personas con contrato de
+    prestación de servicios vigente, de SECOP II, unidas por NIT. Son conteos: no
+    da nombres ni sueldos. Sin `entidad`, la planta del país por tipo de entidad.
+
+    `fecha` (AAAA-MM-DD) cambia el día en que se cuentan los contratistas. La
+    planta es una foto de un solo corte y no se mueve.
+    """
+    return await _ejecuta(empleo.publico(
+        entidad=entidad or None, departamento=departamento or None, fecha=fecha,
+        formato=formato))
 
 
 # ------------------------------------------------------------------ macro ----
@@ -891,7 +913,7 @@ def recurso_privacidad() -> str:
                   "solo_agregado": _nombradas(privacidad.MICRODATO)},
         "enmascarado": "dos primeros y dos últimos dígitos del documento",
         "sin_finalidad": "las herramientas agregadas (co_integridad_panorama, "
-                         "co_educacion_saber11) nunca la piden. "
+                         "co_empleo_publico, co_educacion_saber11) nunca la piden. "
                          "co_datos_agregar solo si cada grupo es una persona",
     }, ensure_ascii=False, indent=2)
 

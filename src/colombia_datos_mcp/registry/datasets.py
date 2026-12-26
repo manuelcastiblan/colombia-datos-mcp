@@ -2873,7 +2873,8 @@ SIN_FUENTE_ABIERTA = {
         "(h8rs-jxum) trae un salario promedio por entidad que es cero en 116 y "
         "queda por debajo del salario mínimo en 898, así que no sirve. Lo que se "
         "puede decir es cuánto gasta en personal cada entidad territorial "
-        "(co_presupuesto_ejecucion, desglose='concepto')."
+        "(co_presupuesto_ejecucion, desglose='concepto') y cuánta gente tiene "
+        "(co_empleo_publico)."
     ),
 }
 
