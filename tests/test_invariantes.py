@@ -79,6 +79,7 @@ EXENTAS = {
     # desglose más numeroso son los 1.103 municipios, para un cupo de 50.000.
     "co_presupuesto_ejecucion": "agrega en la fuente y pagina después, con el total ya contado",
     "co_presupuesto_nacion": "agrega en la fuente y pagina después, con el total ya contado",
+    "co_empleo_publico": "una fila por entidad y vínculo; si un cupo se llena, el total sale desconocido",
 }
 
 

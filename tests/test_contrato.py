@@ -15,7 +15,7 @@ import pytest
 from colombia_datos_mcp.adapters import bancomundial, socrata
 from colombia_datos_mcp.core import privacidad, texto
 from colombia_datos_mcp.core.errors import ErrorNoEncontrado
-from colombia_datos_mcp.domain import directorio, geo, presupuesto, secop
+from colombia_datos_mcp.domain import directorio, empleo, geo, presupuesto, secop
 from colombia_datos_mcp.registry import datasets as reg
 
 pytestmark = pytest.mark.contrato
@@ -1171,6 +1171,35 @@ async def test_el_ipc_del_banco_mundial_es_el_del_dane():
     medidos = {a: round(serie[f"{a}-12"] / serie["2018-12"] * 100, 2) for a in oficiales}
     assert medidos == oficiales
     assert (len(serie), next(iter(serie))) >= (475, "1987-01")
+
+
+async def test_la_planta_sigue_siendo_un_solo_corte():
+    """Si falla hay una buena noticia, una serie, y un texto que corregir: el de
+    `co_empleo_publico`, que dice que es una foto."""
+    r = await socrata.consultar(reg.EMPLEO["planta"].id, seleccionar="a_o, mes, count(*) as n",
+                                agrupar="a_o, mes", limite=100)
+    assert len(r["filas"]) == 1, r["filas"]
+    assert int(r["filas"][0]["n"]) > 4000
+
+
+async def test_un_contrato_sin_fecha_de_inicio_es_uno_que_no_ha_empezado():
+    r = await socrata.consultar(
+        reg.SECOP["contratos"].id,
+        seleccionar="estado_contrato as estado, count(*) as n, "
+                    "count(fecha_de_inicio_del_contrato) as con_inicio",
+        donde="tipo_de_contrato='Prestación de servicios' AND "
+              "fecha_de_firma between '2026-02-02' AND '2026-02-03T23:59:59'",
+        agrupar="estado", limite=50)
+    sin_inicio = {f["estado"] for f in r["filas"] if int(f["con_inicio"]) < int(f["n"])}
+    assert sin_inicio == {"Aprobado"}, r["filas"]
+
+
+async def test_la_planta_y_los_contratistas_de_guaduas_se_unen_por_nit():
+    r = await empleo.publico(entidad=GUADUAS, formato="json")
+    personas = {}
+    for f in r["estructurado"]["datos"]:
+        personas[f["vínculo"]] = personas.get(f["vínculo"], 0) + f["personas"]
+    assert personas["planta"] > 40 and personas["contratista"] > 100, personas
 
 
 async def test_el_documento_es_un_numero_en_los_pep_y_un_texto_en_los_conflictos():
