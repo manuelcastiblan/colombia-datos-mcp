@@ -69,12 +69,16 @@ CÓMO TRABAJAR AQUÍ
 
 DATOS DE PERSONAS
 
-Tres fuentes traen personas identificadas: RUES (6.962.889 personas naturales),
-SIRI de la Procuraduría (42.124 sanciones con nombre y cédula) y Saber 11 (7,1 M
-de registros individuales).
+Las fuentes que más personas identifican son el RUES (6.962.889 personas
+naturales), el SIRI de la Procuraduría (42.124 sanciones con nombre y cédula),
+Saber 11 (7,1 M de registros individuales) y dos de Función Pública: las personas
+expuestas políticamente (34.359) y las declaraciones de conflicto de interés
+(3,6 M). Estar en estas dos NO es una falta —la primera es haber tenido un cargo,
+la segunda es cumplir la ley—, y hay que decirlo al citarlas.
 
-- Agregar NUNCA pide permiso. co_integridad_panorama y co_educacion_saber11
-  responden sobre poblaciones y no identifican a nadie.
+- Agregar no pide permiso, salvo que cada grupo sea una persona: agrupar por
+  cédula o por nombre es listarlas. co_integridad_panorama y
+  co_educacion_saber11 responden sobre poblaciones y no identifican a nadie.
 - Identificar a una persona natural EXIGE declarar `finalidad`:
   investigacion, periodismo, control_fiscal o debida_diligencia. NO te la
   inventes ni elijas una por descarte: pregúntasela a quien te lo pidió, con
@@ -98,10 +102,12 @@ Dilo cuando te lo pidan, en vez de buscar un sustituto que no lo es:
   territorial: co_presupuesto_ejecucion con desglose="concepto".
 - NO está la plata de regalías en el presupuesto: lleva uno aparte.
 - NO hay expediente judicial —la consulta de procesos de la Rama, la
-  Registraduría, el RUNT, el SIMIT ni el Boletín de Deudores Morosos: eso
-  solo se consulta por formulario web con captcha—. Lo que SÍ hay es el SPOA
-  de la Fiscalía (dbdv-iihs): la noticia criminal con su delito, municipio,
-  etapa y estado, incluidos los delitos contra la administración pública.
+  Registraduría, el RUNT, lo que alguien debe en el SIMIT ni el Boletín de
+  Deudores Morosos: eso solo se consulta por formulario web con captcha—. Lo que
+  SÍ hay es el SPOA de la Fiscalía (dbdv-iihs): la noticia criminal con su
+  delito, municipio, etapa y estado, incluidos los delitos contra la
+  administración pública. Y las multas de tránsito (72nf-y4v3), solo agregadas:
+  filtra siempre por `ciudad` y `vigencia`; sin el año suele agotar el tiempo.
 - Las fuentes de sanciones son INCOMPLETAS y un cero en ellas no es un
   certificado de antecedentes limpio. Dilo siempre que devuelvas un cero.
 
@@ -853,6 +859,11 @@ def recurso_atribuciones() -> str:
     literal completo: `attribution=DANE` devuelve cero."""
     return json.dumps(reg.ATRIBUCIONES, ensure_ascii=False, indent=2)
 
+def _nombradas(ids) -> dict[str, str]:
+    return {i: d.nombre if (d := reg.por_id(i)) else reg.RETIRADOS.get(i, "")
+            for i in sorted(ids)}
+
+
 @mcp.resource("co://privacidad/politica")
 def recurso_privacidad() -> str:
     """La política de privacidad vigente y las finalidades admitidas.
@@ -870,10 +881,18 @@ def recurso_privacidad() -> str:
             "c82u-588k": "RUES · 6.962.889 personas naturales de 9.436.330 matrículas",
             "iaeu-rcn6": "SIRI · 42.124 sanciones con nombre, cédula y cargo",
             "kgxf-xxbe": "Saber 11 · 7.109.704 registros individuales (solo agregado)",
+            "3qxn-uc22": "PEP · 42.678 cargos de 34.359 personas. No es una falta",
+            "83qu-fqy5": "Conflictos de interés · 3.607.836 declaraciones. Declarar "
+                         "es cumplir la ley",
+            "72nf-y4v3": "Multas de tránsito · 31.839.717, con la placa (solo agregado)",
         },
+        # Del propio motor, para que la lista no se quede vieja.
+        "todas": {"con_finalidad": _nombradas(privacidad.PERSONALES),
+                  "solo_agregado": _nombradas(privacidad.MICRODATO)},
         "enmascarado": "dos primeros y dos últimos dígitos del documento",
         "sin_finalidad": "las herramientas agregadas (co_integridad_panorama, "
-                         "co_educacion_saber11) nunca la piden",
+                         "co_educacion_saber11) nunca la piden. "
+                         "co_datos_agregar solo si cada grupo es una persona",
     }, ensure_ascii=False, indent=2)
 
 

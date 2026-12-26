@@ -12,6 +12,10 @@ personas. Las que se añaden en 0.16.0 sí:
   pública y 15.736 a servidores públicos.
 * **Saber 11** (`kgxf-xxbe`): 7.109.704 registros **individuales** con género,
   fecha de nacimiento, estrato de la vivienda y escolaridad de los padres.
+* **Función Pública**, desde 0.20.0: 42.678 cargos de personas expuestas
+  políticamente (`3qxn-uc22`) y 3.607.836 declaraciones de conflictos de interés
+  (`83qu-fqy5`), unos y otras con nombre y cédula.
+* **SIMIT** (`72nf-y4v3`): 31.839.717 multas de tránsito con la placa.
 
 Son datos abiertos, publicados por el Estado bajo licencia CC. Eso los hace
 legales de consultar; no los hace inocuos de volcar en una conversación. La
@@ -28,7 +32,9 @@ LAS TRES REGLAS
    cuántas sociedades se matricularon por año, el promedio de Saber 11 por
    municipio: son preguntas sobre poblaciones, no sobre personas, y no pasan
    por aquí. Que el camino barato sea también el que no identifica a nadie es
-   deliberado.
+   deliberado. Pero agregar es eso, no usar la herramienta de agregar: agrupar
+   por la cédula, por el nombre o por la placa devuelve una fila por persona, y
+   filtrar por ellos pregunta por una sola. `exige_para_agregar` lo distingue.
 2. **Identificar a una persona natural exige declarar para qué.** No es un
    trámite: `finalidad` viaja al sobre y queda en la respuesta, así que la
    consulta es auditable por quien la lea después. El modelo no puede
@@ -49,6 +55,7 @@ real. Quien necesite el documento completo tiene la fuente, citada en el sobre.
 from __future__ import annotations
 
 import os
+import re
 
 from .errors import ErrorPrivacidad, ErrorValidacion
 
@@ -172,6 +179,7 @@ _COLUMNAS_DOCUMENTO = (
 # entidad pública o del sistema, no documentos de personas.
 _NO_SON_DOCUMENTO = (
     "tipo_identificacion", "tipo_de_identificacion", "clase_identificacion",
+    "tipo_documento", "tipo_de_documento",
     "nombre_tipo_identificacion", "codigo_clase_identificacion",
     "digito_verificacion", "nit_entidad", "nit_de_la_entidad",
     "codigo_entidad", "cod_entidad",
@@ -280,7 +288,7 @@ def _enmascara_fila(fila: dict, campos: set) -> dict:
 
 
 def redacta_filas(filas: list[dict], *, persona_juridica: bool = False,
-                  es_juridica=None) -> list[dict]:
+                  es_juridica=None, columnas=()) -> list[dict]:
     """Enmascara los documentos de las filas que son de personas naturales.
 
     Con `persona_juridica=True` no se toca nada: el NIT de una sociedad es
@@ -294,11 +302,15 @@ def redacta_filas(filas: list[dict], *, persona_juridica: bool = False,
     sociedades de esa misma página, y esos NIT son justo lo que se necesita
     para cruzar con SECOP. Una página mezclada es lo normal, no el caso raro.
 
+    `columnas` son las que llevan un documento aunque su nombre no lo diga, que
+    es lo que pasa al ponerle un alias: `numero_documento as d`.
+
     Respeta `CO_PRIVACIDAD=permisiva` porque esa decisión es del operador.
     """
     if politica() == PERMISIVA or not filas:
         return filas
-    campos = {c for f in filas for c in f if es_columna_documento(c)}
+    campos = {c for f in filas for c in f
+              if es_columna_documento(c) or c.lower() in columnas}
     if not campos:
         return filas
     if es_juridica is None:
@@ -372,6 +384,9 @@ MICRODATO = {
     "6cjn-eevd",   # lesiones accidentales
     "2kpj-cktv",   # lesiones fatales, preliminar
     "79dd-d24f",   # lesiones no fatales, preliminar
+    # Multas de tránsito: no hay nombre, pero la placa lleva a su dueño y la
+    # fila dice en qué ciudad estaba ese día.
+    "72nf-y4v3",   # SIMIT, 31.839.717 multas
 }
 
 # Fuentes cuyas filas pueden identificar a una persona natural. Devolverlas
@@ -383,6 +398,8 @@ PERSONALES = {
     "fs36-azrv",   # Junta Central de Contadores: cédula. Cerrado, por si reabre
     "jr8e-e8tu",   # Contraloría · Responsabilidad fiscal: cédula
     "4ex9-j3n8",   # SECOP II · Contacto: correo y cédula del representante legal
+    "3qxn-uc22",   # Función Pública · PEP: nombre, cédula y cargo
+    "83qu-fqy5",   # Función Pública · Conflictos de interés: nombre, cédula y familia
 }
 
 # Lo que NO cubre: los datasets de contratación de SECOP, donde el proveedor de
@@ -409,14 +426,133 @@ def exige_agregado(dataset_id: str, *, que: str) -> None:
         raise ErrorPrivacidad(
             f"{que} devolvería filas de {dataset_id}, que es microdato "
             "individual: una fila es una persona.",
-            "Agrégalo: co_datos_agregar admite cualquier agrupación sobre "
-            "este dataset —por municipio, año, sexo o delito— y "
+            "Agrégalo: co_datos_agregar agrupa este dataset por lo que "
+            "describe a muchos —municipio, año, sexo, delito—, y "
             "co_educacion_saber11 ya responde agregado para el ICFES.",
         )
 
 
 def es_dataset_personal(dataset_id: str) -> bool:
     return str(dataset_id) in PERSONALES
+
+
+# ------------------------------------------------- agregar sin señalar --
+# El identificador de la fila en el microdato: agrupar por él es listarlo.
+_IDENTIFICA_LA_FILA = {"id", "placa", "estu_consecutivo",
+                       "id_procesado_anonimizado", "id_victima_anonimizado"}
+# El nombre lleva a la persona igual que la cédula. `razon_social` no está: en el
+# RUES es también la de las empresas, y buscarlas por ella no pide permiso.
+# `descripc_otros_posibles` sí: es donde se escribe, a mano, con qué pariente hay un
+# conflicto de interés, y ese pariente no es una persona pública.
+_COLUMNAS_NOMBRE = ("apellido", "primer_nombre", "segundo_nombre", "nombre_pep",
+                    "nombre_contratista", "representante_legal", "correo",
+                    "hoja_vida", "descripc_otros_posibles")
+
+_LITERAL = re.compile(r"'[^']*'")
+# Contar personas no las señala: `count(distinct numero_documento)` es cuántas.
+_CONTEO = re.compile(r"\bcount\s*\([^()]*\)")
+
+
+def _citadas(expresion) -> set[str]:
+    sin_conteos = _CONTEO.sub(" ", _LITERAL.sub(" ", str(expresion or "").lower()))
+    return set(re.findall(r"[a-z_]\w*", sin_conteos))
+
+
+def _es_nombre(campo: str) -> bool:
+    return (any(p in campo for p in _COLUMNAS_NOMBRE)
+            and not any(p in campo for p in _NO_SON_DOCUMENTO))
+
+
+def columnas_que_senalan(dataset_id: str, *expresiones) -> set[str]:
+    """Las columnas citadas que llevan a una persona concreta en esa fuente."""
+    citadas = set().union(*(_citadas(e) for e in expresiones)) if expresiones else set()
+    if str(dataset_id) in MICRODATO:
+        return citadas & _IDENTIFICA_LA_FILA
+    if es_dataset_personal(dataset_id):
+        return {c for c in citadas if es_columna_documento(c) or _es_nombre(c)}
+    return set()
+
+
+def documentos_de_personas(filtro) -> list[str]:
+    """Los números de documento de persona natural escritos en un filtro.
+
+    Solo si el filtro cita una columna de documento: `valor > 1000000` lleva siete
+    dígitos y no es la cédula de nadie.
+    """
+    if not any(es_columna_documento(c) for c in _citadas(filtro)):
+        return []
+    return [d for d in re.findall(r"\d{5,}", str(filtro)) if not es_persona_juridica(d)]
+
+
+def _senala_el_filtro(dataset_id: str, filtro) -> set[str]:
+    """Las columnas por las que un filtro pregunta por ALGUIEN.
+
+    Un filtro que solo comprueba que haya valor (`cedula IS NOT NULL`) no señala a
+    nadie, y en el RUES el NIT de una sociedad tampoco: es dato mercantil.
+    """
+    citadas = columnas_que_senalan(dataset_id, filtro)
+    if str(dataset_id) in MICRODATO:
+        return citadas
+    if not documentos_de_personas(filtro):
+        citadas = {c for c in citadas if not es_columna_documento(c)}
+    return citadas if _LITERAL.search(str(filtro or "")) or documentos_de_personas(filtro) else set()
+
+
+def _nombre_de_salida(parte: str) -> str:
+    alias = re.search(r"\bas\s+([a-z_]\w*)\s*$", parte)
+    return alias.group(1) if alias else parte
+
+
+def exige_para_agregar(dataset_id: str, finalidad: str | None = None, *,
+                       seleccion=(), luego: str | None = None,
+                       filtros=()) -> str | None:
+    """La puerta de las vías que agregan. None si la pregunta no señala a nadie.
+
+    `seleccion` son las columnas de la respuesta —claves de grupo y métricas—, una
+    a una. La primera versión solo miraba si una clave se LLAMABA como un
+    documento, y había tres formas de saltársela sin querer: agrupar por el nombre
+    en vez de por la cédula, ponerle un alias (`cedula as c`) y pedir `max(cedula)`
+    como métrica. Las tres devolvían personas sin declarar nada.
+
+    Con `luego` lo que se ve es la segunda etapa, no los grupos: cuántos vehículos
+    tienen más de una multa se responde agrupando por placa y no enseña ninguna.
+    """
+    senaladas = {_nombre_de_salida(p): columnas_que_senalan(dataset_id, p)
+                 for p in (str(p).strip().lower() for p in seleccion)}
+    visibles = _citadas(luego) if luego else set(senaladas)
+    columnas = set().union(*(c for nombre, c in senaladas.items() if nombre in visibles))
+    for filtro in filtros:
+        columnas |= _senala_el_filtro(dataset_id, filtro)
+    if not columnas:
+        return None
+    cuales = ", ".join(f"`{c}`" for c in sorted(columnas))
+    if str(dataset_id) in MICRODATO:
+        raise ErrorPrivacidad(
+            f"{cuales} señala a una sola fila de {dataset_id}, y ahí una fila es "
+            "una persona o su vehículo. Agrupar o filtrar por ella es pedir la fila.",
+            "Agrupa por cualquier otra columna —municipio, año, tipo—. Contar "
+            f"cuántos hay sí se puede: count(distinct {sorted(columnas)[0]}).",
+        )
+    return exige_finalidad(
+        finalidad,
+        que=f"Usar {cuales} de {dataset_id} para agrupar o filtrar",
+        alternativa="una agrupación por otra columna: entidad, departamento, año "
+                    "o tipo",
+    )
+
+
+def salidas_con_documento(seleccion, luego=()) -> set[str]:
+    """Cómo se llaman en la respuesta las columnas que traen un documento.
+
+    Con alias, el nombre de la columna ya no dice lo que lleva, y sin esto saldría
+    sin enmascarar. `luego` es la segunda etapa, que puede renombrarla otra vez.
+    """
+    def nombres(partes, trae_documento):
+        partes = [str(p).strip().lower() for p in partes]
+        return {_nombre_de_salida(p) for p in partes if any(map(trae_documento, _citadas(p)))}
+
+    primera = nombres(seleccion, es_columna_documento)
+    return primera | nombres(luego, primera.__contains__)
 
 
 def hay_personas(dataset_id: str, filas: list[dict]) -> bool:
