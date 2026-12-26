@@ -15,9 +15,16 @@ pytest
 | Dominio y servidor | `tests/test_dominio.py`, `tests/test_servidor.py` | No | Filtros, proyecciones y herramientas, con la red simulada por `RedFalsa`. |
 | Invariantes | `tests/test_invariantes.py` | No | Lo que **toda** herramienta debe cumplir, recorriéndolas todas. |
 | Nombres | `tests/test_nombres.py` | No | Buscar por palabra completa entrando por el índice de la fuente. |
+| Privacidad | `tests/test_privacidad.py` | No | Que ninguna vía devuelva a una persona sin finalidad, ni su documento entero. |
+| Presupuesto y empleo | `tests/test_directorio.py`, `tests/test_presupuesto.py`, `tests/test_empleo.py`, `tests/test_deflactar.py` | No | Las cuentas, contra una fuente que las hace de verdad. |
 | Contrato | `tests/test_contrato.py` | **Sí** | Los supuestos sobre la fuente viva. Se pide con `pytest -m contrato`. |
 
 `pytest` a secas excluye la suite de contrato (`addopts = "-m 'not contrato'"`).
+
+Si tu herramienta **suma**, no simules la respuesta: `tests/fuente_simulada.py` carga
+unas pocas filas en SQLite y ejecuta el SoQL que tu código escribe. Con una respuesta
+escrita a mano, sumar los bolsillos equivocados del presupuesto pasaba las pruebas,
+porque nadie hacía la cuenta.
 
 ### Si añades una herramienta, tendrás que clasificarla
 

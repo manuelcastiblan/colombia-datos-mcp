@@ -1,7 +1,8 @@
 # Referencia de herramientas
 
-34 herramientas contra `datos.gov.co`, todas de solo lectura salvo
-`co_datos_exportar`, la única que escribe.
+38 herramientas, todas de solo lectura salvo `co_datos_exportar`, la única que
+escribe. Leen `datos.gov.co`, menos dos cosas: la geometría viene de una réplica
+del MGN del DANE, y el IPC, del Banco Mundial.
 
 Los parámetros y sus valores por defecto salen del esquema que el servidor
 publica; los topes de `limite` los impone el servidor y **no son negociables
@@ -28,7 +29,7 @@ Convenios que se repiten:
   `debida_diligencia`. **No la supongas ni la elijas por descarte**:
   pregúntasela a quien hizo la petición. Queda escrita en la respuesta, así que
   es auditable. Lo que decide si hace falta es la **fuente**, no la
-  herramienta: las tres vías genéricas también la piden cuando el dataset trae
+  herramienta: las vías genéricas también la piden cuando el dataset trae
   personas, porque si no bastaría con venir por ahí. Ver
   [datos de personas](../README.md#datos-de-personas).
 
@@ -169,6 +170,21 @@ Al paginar con `offset`, el orden lleva **las claves de grupo como desempate**
 cualquier orden, y sin desempate la página 2 repite unos y se salta otros. Para
 llevarse una tabla de miles de grupos no pagines: `co_datos_exportar` acepta los
 mismos `agrupar_por`, `metricas` y `teniendo` y la escribe entera en disco.
+
+#### Cuándo pide `finalidad`
+
+Cuando lo que agrupa o filtra es una persona y no una población. En las fuentes que
+traen personas eso es poner el documento, el nombre o el correo en `agrupar_por`, en
+`metricas` —`max(cedula)`— o en `donde` con un valor. Un alias no lo esconde, y el
+documento sale enmascarado aunque la columna se llame de otra forma.
+
+Contar no señala a nadie: `count(distinct numero_documento)` y
+`donde="numero_documento IS NOT NULL"` pasan sin finalidad. Y en el microdato
+—Saber 11, Fiscalía, Medicina Legal, SIMIT— agrupar por el identificador de la fila
+se rechaza con cualquier finalidad.
+
+Con `luego` cuenta lo que sale de la segunda etapa: cuántos vehículos tienen más de
+una multa se responde agrupando por `placa`, y no enseña ninguna.
 
 #### `luego`: agregar sobre los grupos
 
@@ -439,8 +455,9 @@ degrada a comparación de texto diciéndolo en el sobre. Con la degradación act
 el filtro puede casar tipos parecidos, y un cero ya no demuestra que el término
 no exista.
 
-Advierte siempre que los montos son **nominales y sin deflactar**: no compares
-valores entre años distintos sin ajustar.
+Advierte siempre que los montos son **nominales**, en pesos de cada año: para
+comparar años distintos hay que pasarlos por
+[`co_macro_deflactar`](#co_macro_deflactar).
 
 Y advierte, con las cifras del filtro que hayas pedido, cuántos contratos
 superan el billón de pesos y qué parte de la suma representan. Sobre el dataset
@@ -734,12 +751,18 @@ fuentes que admiten un documento y devuelve una fila por ámbito.
 
 Lo que mira, y en este orden: matrícula en el RUES, contratos en SECOP II,
 estados financieros de Supersociedades, presencia en las 10.000 más grandes,
-multas de SECOP I, antecedentes del SIRI y responsabilidad fiscal.
+multas de SECOP I, antecedentes del SIRI y responsabilidad fiscal. Si el documento
+es de una persona natural, también si figura como expuesta políticamente (PEP) y
+cuántas declaraciones de conflictos de interés ha presentado.
+
+Esas dos últimas **no son faltas**, y la respuesta lo dice en la propia línea: una
+es ocupar un cargo, y la otra, cumplir la ley que obliga a declarar.
 
 **Su valor no está en lo que encuentra** —muchas veces casi nada— sino en que
 enumera lo que miró, de modo que un cero se pueda interpretar. Y dice
 explícitamente lo que **no** sabe mirar: procesos judiciales, Registraduría,
-RUNT, SIMIT y el Boletín de Deudores Morosos no tienen API abierta.
+RUNT, lo que alguien debe en el SIMIT y el Boletín de Deudores Morosos no tienen
+API abierta.
 
 Cada bloque falla por su cuenta: si Supersociedades no responde, esa línea dice
 «no consultable» y el resto sale igual. «No consultable» y «0 registros» son
@@ -969,6 +992,146 @@ así que un ranking nacional mezcla cosas que el índice no pretende comparar.
 
 ---
 
+## Presupuesto público
+
+SECOP enseña lo que una entidad **contrata**. Esto es todo lo que tiene para gastar y
+lo que ha hecho con ello, con la nómina, las transferencias y la deuda, que no pasan
+por ningún contrato. Son dos fuentes que no se tocan: el CUIPO de la Contraloría para
+lo territorial y el Presupuesto General de la Nación para lo nacional.
+
+| Columna | Qué es |
+|---|---|
+| `presupuesto_inicial` | Lo aprobado al empezar el año. |
+| `presupuesto` | El vigente, con las adiciones y los recortes del año. |
+| `comprometido` | Lo contratado o reservado. Ya tiene dueño. |
+| `obligado` | Lo recibido, que hay que pagar. |
+| `pagado` | Lo que salió de caja. |
+| `pagado_de_años_anteriores` | Reservas y cuentas por pagar. Va aparte y no entra en los porcentajes. |
+
+**Todo acumula desde enero.** Los trimestres y los meses no se suman entre sí, y a
+mitad de año cualquier ejecución parece baja. La respuesta avisa cuando el corte no
+es el del año cerrado.
+
+**Las regalías no están en ninguna de las dos.** Van en un presupuesto propio, de dos
+años; los proyectos están en `mzgh-shtp`.
+
+#### Cómo se nombra una entidad territorial
+
+Por su nombre («Guaduas», «Gobernación de Boyacá», «Hospital San José»), por su
+DIVIPOLA (`25320`; `25` para el departamento), por su NIT o por su código del CHIP
+(`212025320`). El nombre se resuelve contra el directorio de la Contaduría, que son
+4.516 entidades, y la respuesta dice siempre cuál eligió y qué otras se llaman igual.
+
+Si no hay una que se imponga, **pregunta en vez de elegir**: hay cuatro municipios
+La Unión y tres San Francisco, y contestar sobre otro es peor que no contestar. Se
+arregla con `departamento` o con el código, que va en el propio error.
+
+### `co_presupuesto_ejecucion`
+
+| Parámetro | Defecto | Notas |
+|---|---|---|
+| `entidad` | `""` | Obligatoria, salvo para comparar municipios o departamentos. |
+| `departamento` | `""` | Desempata entre homónimos; al comparar, deja solo los suyos. |
+| `anio` | 0 | Desde 2023. Con él, `desglose="anio"` da sus trimestres. |
+| `trimestre` | 0 | De 1 a 4. Sin él, el último publicado. |
+| `desglose` | `"anio"` | Ver abajo. |
+| `orden` | `"presupuesto"` | Al comparar: `presupuesto`, `mayor_ejecucion` o `menor_ejecucion`. |
+| `limite` | 25 | Tope 200. |
+| `offset` | 0 | |
+| `formato` | `"tabla"` | |
+
+| `desglose` | Qué responde |
+|---|---|
+| `anio` | Una fila por año: presupuesto, comprometido, obligado, pagado y recaudado. |
+| `concepto` | En qué se va: personal, bienes y servicios, transferencias, deuda, inversión. |
+| `sector`, `programa`, `producto` | Para qué: salud, transporte, educación… con la clasificación del DNP. |
+| `fuente` | De dónde sale la plata que se gasta. |
+| `ingresos` | De qué se esperaba recibir y cuánto ha entrado. |
+| `municipios`, `departamentos` | Los compara a todos en el mismo corte. Con `entidad`, dice además en qué puesto queda. |
+
+```python
+co_presupuesto_ejecucion(entidad="Guaduas")
+co_presupuesto_ejecucion(entidad="Guaduas", desglose="sector")
+co_presupuesto_ejecucion(desglose="municipios", departamento="Cundinamarca",
+                         orden="menor_ejecucion", entidad="Guaduas")
+```
+
+**El presupuesto del año son dos de seis bolsillos.** La fuente trae juntos lo del año
+y lo que quedó de los anteriores, y no dice cuál es cuál. Se midió: el presupuesto de
+gastos y el de ingresos tienen que dar lo mismo, y con los bolsillos 1 y 4 cuadran al
+peso en 829 de 1.103 municipios; con todos juntos, en 91.
+
+**Los reportes traen errores y la respuesta los señala.** A diciembre de 2025, 24
+municipios figuraban con más comprometido que presupuesto, que la ley no permite. Antes
+que un exceso, suele ser un número mal reportado.
+
+**«Gastos de personal» es solo la planta.** Los contratistas por prestación de servicios
+se pagan por inversión. Para contarlos está
+[`co_empleo_publico`](#co_empleo_publico).
+
+### `co_presupuesto_nacion`
+
+| Parámetro | Defecto | Notas |
+|---|---|---|
+| `entidad` | `""` | Nombre o sigla: «SENA», «ICBF», «MinTIC», «Fiscalía». |
+| `sector` | `""` | «Educación», «Defensa»… |
+| `tipo` | `""` | `funcionamiento`, `deuda` o `inversion`. |
+| `anio` | 0 | Desde 2019. |
+| `mes` | `""` | «noviembre», «nov» u `11`. Sin él, el último publicado de cada año. |
+| `desglose` | `"anio"` | `anio`, `mes`, `sector`, `entidad`, `tipo`, `concepto` o `rubro`. |
+| `limite` | 25 | Tope 200. |
+| `offset` | 0 | |
+| `formato` | `"tabla"` | |
+
+```python
+co_presupuesto_nacion()                                    # el país, año por año
+co_presupuesto_nacion(entidad="SENA", desglose="concepto") # en qué se va lo del SENA
+co_presupuesto_nacion(mes="noviembre")                     # todos los años a la misma altura
+```
+
+**No lo sumes con lo territorial.** Incluye lo que la Nación les gira a municipios y
+departamentos, que lo vuelven a gastar en su propio presupuesto.
+
+**La historia está escrita con la estructura de hoy.** El ICBF figura en el sector
+Igualdad desde 2019, cuando ese ministerio no existía, así que un total por sector no
+coincide con los documentos de la época. Las entidades se siguen por su código: cuatro
+de 245 han cambiado de nombre.
+
+No están las empresas del Estado, como Ecopetrol.
+
+---
+
+## Empleo público
+
+### `co_empleo_publico`
+
+| Parámetro | Defecto | Notas |
+|---|---|---|
+| `entidad` | `""` | Se nombra [como en el presupuesto](#cómo-se-nombra-una-entidad-territorial). Sin ella, la planta del país por tipo de entidad. |
+| `departamento` | `""` | Desempata entre homónimos. |
+| `fecha` | `""` | `YYYY-MM-DD`: el día en que se cuentan los contratistas. Sin ella, el del corte de la planta. |
+| `formato` | `"tabla"` | |
+
+```python
+co_empleo_publico(entidad="Guaduas")
+```
+
+Junta las dos mitades de «cuánta gente trabaja ahí», que ninguna fuente tiene
+completa: la **planta** la publica Función Pública desde el SIGEP, y los
+**contratistas** por prestación de servicios están en SECOP II. Se unen por NIT.
+
+**Son conteos.** No da nombres, y tampoco sueldos: la fuente trae un salario promedio
+que es cero en 116 entidades y queda por debajo del mínimo en 898.
+
+**La planta es una foto** de septiembre de 2026, no una serie, y no incluye uniformados
+ni docentes: el Ejército figura con 4.494 personas.
+
+**Bogotá no reporta al SIGEP**, usa su propio sistema (SIDEAP). Cuando los contratistas
+pasan de veinte veces la planta la respuesta no da la proporción y dice por qué: con las
+12 personas que figuran en Bogotá salían 260.800 contratistas por cada 100 empleados.
+
+---
+
 ## Macro
 
 ### `co_macro_trm`
@@ -993,11 +1156,35 @@ respuesta lo aclara.
 
 Es la segunda unidad para los montos de SECOP, que son nominales. **No es
 deflactar**: el dólar también cambia de valor, así que dos cifras en dólares de
-años distintos siguen sin ser comparables en poder de compra. El IPC del DANE no
-tiene API abierta; la respuesta lo dice cada vez.
+años distintos siguen sin ser comparables en poder de compra. Para eso está
+[`co_macro_deflactar`](#co_macro_deflactar), y la respuesta lo dice cada vez.
 
 La fecha importa: mil millones de pesos son 271 mil dólares en 2015 y 229 mil en
 2024, y la diferencia no dice nada del contrato.
+
+### `co_macro_deflactar`
+
+| Parámetro | Defecto | Notas |
+|---|---|---|
+| `montos` | — | De periodo a cifra, todos en una llamada. El periodo es un año, un mes o una fecha. |
+| `a_pesos_de` | `""` | Año o mes de destino. Sin él, el último IPC publicado. |
+| `formato` | `"tabla"` | |
+
+```python
+co_macro_deflactar(montos={"2023": 51503601707, "2026-05": 80000000}, a_pesos_de="2026")
+```
+
+Un año vale el **promedio** de sus meses y no diciembre, porque un presupuesto se gasta
+a lo largo del año. Con dos montos o más, la respuesta añade cuánto cambió cada uno
+respecto al primero, en nominal y en real.
+
+El índice es el **total nacional**. El DANE no lo publica por API, así que viene del
+Banco Mundial, y coincide con el del DANE a dos decimales en los diciembres de 2019 a
+2024. Llega con meses de retraso: el 26-dic-2026 el último era julio, y lo que caiga
+después sale sin convertir y dicho.
+
+Mide lo que compra un hogar. Para el costo de una obra el DANE tiene índices propios, que
+tampoco publica por API.
 
 ### `co_macro_tasas`
 
@@ -1020,9 +1207,9 @@ Una entidad pequeña con tasa alta pesa aquí lo mismo que un banco grande.
 
 | URI | Contenido |
 |---|---|
-| `co://secop/datasets` | Los 8 datasets de SECOP del registro, con su unidad de análisis y notas. |
+| `co://secop/datasets` | Los 49 datasets de SECOP del registro, con su unidad de análisis y notas. |
 | `co://secop/joins` | Joins verificados entre datasets. |
 | `co://atribuciones` | Cadenas de atribución exactas que exige el facet de Socrata. |
 | `co://privacidad/politica` | La política vigente, las finalidades admitidas y qué fuentes traen personas. Se puede leer **sin provocar un error**. |
-| `co://fuentes/familias` | Las catorce familias del registro con la unidad de análisis de cada dataset. |
-| `co://sin-fuente-abierta` | Lo que el servidor **no** puede responder y por qué: población municipal, IPC, Rama Judicial. |
+| `co://fuentes/familias` | Las diecisiete familias del registro con la unidad de análisis de cada dataset. |
+| `co://sin-fuente-abierta` | Lo que el servidor **no** puede responder y por qué: población municipal, sueldos, IPC por ciudad, expediente judicial. |

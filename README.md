@@ -1,17 +1,19 @@
 # colombia-datos-mcp
 
 Servidor MCP para datos públicos de Colombia: catálogo nacional de
-`datos.gov.co`, contratación pública (SECOP), criminalidad (MinDefensa),
-división territorial con geometría (DIVIPOLA y MGN), registro mercantil (RUES),
-estados financieros (Supersociedades), sanciones y antecedentes, educación
-(ICFES y MinEducación), desempeño municipal (DNP), TRM, procesos penales del
-SPOA (Fiscalía), regalías (DNP y MinHacienda), cifras forenses (Medicina
-Legal), operativos de drogas y minería (MinDefensa), víctimas del conflicto
-(UARIV), población reclusa (INPEC) y la encuesta de arroz mecanizado (DANE y
-FEDEARROZ). **34 herramientas, sin credenciales.**
+`datos.gov.co`, contratación pública (SECOP), presupuesto de la Nación, los
+departamentos y los municipios (MinHacienda y Contraloría), empleo público
+(Función Pública), criminalidad (MinDefensa), división territorial con geometría
+(DIVIPOLA y MGN), registro mercantil (RUES), estados financieros
+(Supersociedades), sanciones y antecedentes, educación (ICFES y MinEducación),
+desempeño municipal (DNP), TRM e inflación, procesos penales del SPOA (Fiscalía),
+regalías (DNP y MinHacienda), cifras forenses (Medicina Legal), operativos de
+drogas y minería (MinDefensa), víctimas del conflicto (UARIV), población reclusa
+(INPEC), multas de tránsito (SIMIT) y la encuesta de arroz mecanizado (DANE y
+FEDEARROZ). **38 herramientas, sin credenciales.**
 
-Núcleo completo, adaptador de Socrata, motor de privacidad y catorce familias con
-**137 datasets curados**, cada uno con su unidad de análisis medida. Falta el
+Núcleo completo, adaptador de Socrata, motor de privacidad y diecisiete familias
+con **148 datasets curados**, cada uno con su unidad de análisis medida. Falta el
 adaptador SDMX y el de ArcGIS.
 
 > **Si vas a citar una cifra de aquí, lee
@@ -22,9 +24,9 @@ adaptador SDMX y el de ArcGIS.
 > filas son comentarios positivos.
 
 > **Si vas a consultar a una persona, lee
-> [Datos de personas](#datos-de-personas).** Tres de las fuentes traen nombres y
-> cédulas. Agregar nunca pide permiso; identificar a alguien exige declarar para
-> qué, y eso queda escrito en la respuesta.
+> [Datos de personas](#datos-de-personas).** Varias fuentes traen nombres y
+> cédulas. Preguntar por una población no pide permiso; identificar a alguien
+> exige declarar para qué, y eso queda escrito en la respuesta.
 
 ## Instalación
 
@@ -142,7 +144,7 @@ colección era completa de por sí.
 | `co_crimen_serie` | Serie temporal de un delito desde 2003, por año o por mes |
 | `co_crimen_por_municipio` | Municipios con más casos de un delito en un año |
 | `co_crimen_comparar` | Varios delitos entre dos años, ordenados por variación |
-| `co_dossier_documento` | **Todo lo que el servidor sabe de un NIT**: RUES + SECOP + finanzas + sanciones, y qué miró |
+| `co_dossier_documento` | **Todo lo que el servidor sabe de un NIT**: RUES + SECOP + finanzas + sanciones, y qué miró. De una persona, también si ocupa un cargo expuesto |
 | `co_empresas_buscar` | RUES por razón social o documento; 9,4 M de matrículas |
 | `co_empresas_ficha` | Ficha mercantil de un documento: matrícula, forma jurídica, establecimientos, ranking |
 | `co_empresas_estados_financieros` | Activos, pasivos, patrimonio, ingresos y resultado reportados a Supersociedades |
@@ -154,8 +156,12 @@ colección era completa de por sí.
 | `co_educacion_saber11` | Promedios de Saber 11 agregados por territorio, colegio o condición social |
 | `co_educacion_indicadores` | Cobertura, deserción, aprobación y repitencia por municipio |
 | `co_territorio_desempeno` | Índice de Desempeño Municipal del DNP |
+| `co_presupuesto_ejecucion` | Cuánto puede gastar un municipio, un departamento o una de sus entidades, y cuánto lleva comprometido y pagado |
+| `co_presupuesto_nacion` | Lo mismo para ministerios, institutos y entes de control |
+| `co_empleo_publico` | Cuánta gente trabaja en una entidad: su planta y sus contratistas |
 | `co_macro_trm` | TRM de una fecha, de un rango, o la última certificada |
 | `co_macro_convertir` | Un monto entre pesos y dólares a la TRM de una fecha |
+| `co_macro_deflactar` | Montos de años distintos en pesos de una misma fecha, con el IPC |
 | `co_macro_tasas` | Tasas de captación por producto, con el aviso de que el promedio no está ponderado |
 
 Más seis *resources*: `co://secop/datasets`, `co://secop/joins`,
@@ -168,24 +174,30 @@ trampas: [docs/recetas.md](docs/recetas.md).
 
 ## Datos de personas
 
-Tres de las fuentes del servidor traen personas identificadas:
+Las fuentes grandes del servidor que traen personas son estas. La lista entera
+está en el *resource* `co://privacidad/politica`.
 
 | Fuente | Qué trae |
 |---|---|
 | RUES (`c82u-588k`) | 6.962.889 de sus 9.436.330 matrículas son de personas naturales, con nombre, apellidos y cédula |
 | SIRI (`iaeu-rcn6`) | 42.124 sanciones disciplinarias con nombre completo, cédula y cargo |
 | Saber 11 (`kgxf-xxbe`) | 7.109.704 registros individuales con género, fecha de nacimiento, estrato y escolaridad de los padres |
+| PEP (`3qxn-uc22`) | 42.678 cargos de 34.359 personas expuestas políticamente, con nombre y cédula |
+| Conflictos de interés (`83qu-fqy5`) | 3.607.836 declaraciones con nombre y cédula, 3.223.613 de ellas de contratistas |
+| SIMIT (`72nf-y4v3`) | 31.839.717 multas de tránsito con la placa del vehículo |
 
 Son datos abiertos publicados por el Estado bajo licencia CC. Eso los hace
 legales de consultar; no los hace inocuos de volcar en una conversación que
 queda guardada. El motor de privacidad (`core/privacidad.py`) impone tres
 reglas:
 
-**1. Agregar nunca pide permiso.** `co_integridad_panorama` reparte las 42.124
-sanciones por entidad, departamento, tipo de sanción o calidad de la persona, y
-`co_educacion_saber11` promedia por territorio, colegio o estrato. Son preguntas
-sobre poblaciones y no pasan por el motor. Que el camino barato sea también el
-que no identifica a nadie es deliberado.
+**1. Agregar no pide permiso, salvo que cada grupo sea una persona.**
+`co_integridad_panorama` reparte las 42.124 sanciones por entidad, departamento,
+tipo de sanción o calidad de la persona, y `co_educacion_saber11` promedia por
+territorio, colegio o estrato. Son preguntas sobre poblaciones y no pasan por el
+motor. Que el camino barato sea también el que no identifica a nadie es
+deliberado. Agrupar por la cédula, por el nombre o por la placa es otra cosa: no
+describe una población, la enumera.
 
 **2. Identificar a una persona natural exige declarar `finalidad`.** Las cuatro
 válidas son `investigacion`, `periodismo`, `control_fiscal` y
@@ -236,13 +248,17 @@ aceptan `finalidad`.
 
 Dos consecuencias que conviene conocer:
 
-- **Saber 11, Saber Pro y Saber TyT no salen fila a fila por ninguna vía**, y no
-  hay finalidad que lo abra: una fila es un estudiante con su estrato y la
-  escolaridad de sus padres. Agregados, sin límite.
-- **Agrupar por documento cuenta como identificar.** `agrupar_por="numero_
-  identificacion"` devuelve una fila por persona, así que pide finalidad y la
-  clave de grupo sale enmascarada. Agrupar por entidad, departamento o año no
-  pide nada.
+- **Hay fuentes que no salen fila a fila por ninguna vía**, y no hay finalidad
+  que lo abra: Saber 11, Saber Pro y Saber TyT, los procesados y víctimas de la
+  Fiscalía, los casos de Medicina Legal y las multas del SIMIT. Una fila es un
+  estudiante con su estrato, una víctima con el día y el hecho, o un vehículo que
+  estaba en una ciudad un día concreto. Agregados, sin límite.
+- **Agrupar por la persona cuenta como identificar.** Con el documento o el nombre
+  como grupo sale una fila por persona, así que pide finalidad y el documento va
+  enmascarado. Da igual que lleve un alias (`cedula as c`) o que se pida como
+  métrica (`max(cedula)`), y filtrar por una cédula cuenta lo mismo. Agrupar por
+  entidad, departamento o año no pide nada, y contar tampoco:
+  `count(distinct numero_documento)` dice cuántos, no quiénes.
 
 Lo que esta puerta **no** cubre: los contratos de SECOP, donde el proveedor de
 una prestación de servicios es una persona natural con su cédula. Son fuentes
@@ -370,8 +386,9 @@ La última es la más honesta si lo que te interesa es dinero que se movió. Las
 herramientas de agregación advierten con los números de tu filtro, pero la
 decisión de excluir es tuya.
 
-**6. Los montos son nominales y sin deflactar.** Comparar $575.132 de 2018 con
-$93 millones de 2026 no dice nada por sí solo.
+**6. Los montos son pesos de cada año.** Comparar $575.132 de 2018 con $93
+millones de 2026 no dice nada por sí solo. `co_macro_deflactar` los pasa a pesos
+de una misma fecha.
 
 **7. Confirma que un nombre es una sola persona.** Dos personas distintas con el
 mismo nombre se mezclan sin aviso. Agrupa por `documento_proveedor` antes de dar
@@ -381,65 +398,7 @@ un total por nombre; si sale más de una cédula, son varias personas.
 que consultar también `rpmr-utcd` (SECOP Integrado). Un «cero contratos» puede
 significar «no está en SECOP II», no «no contrató nunca».
 
-### Antes de fiarte de una columna
-
-```python
-co_datos_perfilar(dataset_id="jbjy-vk9h", campo="valor_del_contrato")
-```
-
-<!-- salida -->
-**Respuesta:**
-
-- Rango: 0 a 881.804.150.601.557.082.112
-- Los 10 valores mayores aportan el 95,5 % de la suma.
-
-| Por encima de | Filas |
-| --- | --- |
-| 1.000.000.000 | 101.292 |
-| 1.000.000.000.000 | 3.452 |
-| 1.000.000.000.000.000.000 | 41 |
-
-> ATENCIÓN: 10 filas de 5.958.553 aportan el 95,5 % de la suma. Una suma así
-> no describe al conjunto: revisa si son valores reales o errores de digitación.
-
-
-Ese reparto por orden de magnitud es lo que delata una segunda población dentro
-de una columna. Descubrirlo a mano costó una investigación entera; ahora cuesta
-una llamada.
-
-Y `co_datos_serie` cubre el otro error clásico: **avisa cuando el último periodo
-está incompleto**, que es lo que convierte «2026» en una caída del 30 % que no
-existe. No da falsa alarma si el periodo sí está cerrado, y **rechaza las
-columnas de fecha que en realidad son texto** —las cinco del Plan Anual de
-Adquisiciones— donde agrupar falla y `between` miente.
-
-## Dibujar un mapa
-
-```python
-co_geo_limites(nivel="municipio", departamento="Chocó")
-```
-
-Devuelve los polígonos como GeoJSON en el **contenido estructurado**, no en el
-texto: un polígono no se lee en una tabla y se comería el presupuesto de tokens.
-El cuerpo trae el resumen —código, nombre y extensión de cada uno—.
-
-Filtra con `codigo` (DIVIPOLA de 2 o 5 dígitos) o `departamento`. Por encima de
-200 geometrías hay que acotar o usar `guardar`, que las escribe en disco: 1.122
-polígonos en una respuesta revientan al cliente.
-
-Con `nivel="departamento"` agrupa los municipios de cada uno en un MultiPolygon.
-**No es una disolución real** —las aristas internas siguen ahí— y el sobre lo
-advierte: relleno se ve igual, pero si trazas el borde aparecen las divisiones.
-
-Como el identificador es la clave DIVIPOLA, une por código con el resto del
-servidor sin pasar por el nombre, que es donde se pierden Cali, Cartagena y
-Cúcuta.
-
-**La geometría está muy simplificada**: mediana de 10 vértices por municipio.
-Sirve para colorear un mapa nacional, no para medir áreas ni para resolver si un
-punto cae dentro cerca de un límite. Va advertido en cada respuesta.
-
-## Criminalidad
+### Criminalidad
 
 **9. Son casos registrados, no delitos cometidos.** Una subida en extorsión, en
 delitos sexuales o en violencia intrafamiliar puede ser **más denuncia y no más
@@ -467,6 +426,23 @@ tiene 345.195 filas y 345.917 víctimas. Se suma `cantidad`, nunca se cuentan
 filas. Y la serie de los dos hurtos **se rompe en 2017**, cuando ambas cifras más
 que se duplican y el homicidio se queda plano: comparar contra 2016 mide la
 ruptura, no el delito.
+
+### Presupuesto y empleo público
+
+**14. A mitad de año toda ejecución parece baja.** Los cortes acumulan desde enero:
+septiembre son nueve meses. Compáralo con el septiembre de otros años, no con un
+diciembre.
+
+**15. Un presupuesto que crece puede ser dinero que sobró.** Un tercio del de Guaduas
+en 2026 son recursos del año anterior. Míralo con `desglose="ingresos"` antes de hablar
+de crecimiento.
+
+**16. Más comprometido que presupuesto es, antes que un hallazgo, un reporte que
+revisar.** La ley no lo permite, y a diciembre de 2025 figuraban así 24 municipios.
+Contrástalo con la alcaldía antes de publicarlo.
+
+**17. La planta no es toda la gente que trabaja ahí.** En la alcaldía de Guaduas hay
+casi tres contratistas por cada empleado, y no están en «gastos de personal».
 
 Y una que el servidor sí garantiza: **cero filas nunca es lo mismo que fuente
 caída.** Son mensajes distintos a propósito. Un `[FUENTE_CAIDA]` no significa
@@ -828,17 +804,21 @@ Explícito para que nadie lo dé por hecho:
 - **No degrada entre niveles de detalle.** Ante una respuesta grande recorta
   filas; no baja de `completo` a `resumen` por su cuenta.
 - **No da tasas por 100.000 habitantes**, porque no hay población municipal
-  total: el DANE no publica las proyecciones por API y bajo su atribución en
-  `datos.gov.co` hay exactamente dos datasets, los dos de DIVIPOLA. Lo más
+  total: el DANE no publica las proyecciones por API. En `datos.gov.co` tiene
+  seis datasets, tres de DIVIPOLA y tres de la encuesta de arroz. Lo más
   cercano es la población de 5 a 16 años del MinEducación, que no sirve de
   denominador. Hay prueba de contrato que vigila si eso cambia.
-- **No deflacta.** Ni el DANE ni el Banco de la República publican el IPC por
-  API REST abierta. `co_macro_convertir` da una segunda unidad verificable
-  —dólares de la fecha del contrato— y la respuesta aclara que convertir no es
-  deflactar: el dólar también cambia de valor.
-- **No consulta procesos judiciales, Registraduría, RUNT, SIMIT ni el Boletín de
-  Deudores Morosos**: solo se consultan por formulario web con captcha, y este
-  servidor se define como «sin credenciales».
+- **No deflacta por su cuenta.** Los montos salen en pesos de su año, como los
+  publica la fuente, y para comparar años está `co_macro_deflactar`. Usa el IPC
+  total nacional que sirve el Banco Mundial, porque el DANE no lo publica por API;
+  por ciudad o por producto no hay de dónde sacarlo.
+- **No da sueldos.** El empleo público son conteos: cuánta gente, no quién ni
+  cuánto gana. La fuente trae un salario promedio por entidad que es cero en 116 y
+  queda por debajo del mínimo en 898.
+- **No consulta procesos judiciales, Registraduría, RUNT, el estado de cuenta del
+  SIMIT ni el Boletín de Deudores Morosos**: solo se consultan por formulario web
+  con captcha, y este servidor se define como «sin credenciales». Del SIMIT sí
+  está el historial de multas, con la placa y sin la persona, y solo agregado.
 - **No expide certificados de antecedentes.** Las fuentes de sanciones son
   incompletas y con rezago; un cero en ellas no limpia a nadie.
 - **No cubre Banco de la República**: falta el adaptador SDMX.
@@ -875,11 +855,11 @@ pip install -e ".[dev]"
 ```
 
 ```bash
-pytest              # más de 500 pruebas sin red, en unos diez segundos
+pytest              # más de 650 pruebas sin red, en unos diez segundos
 ```
 
 ```bash
-pytest -m contrato  # más de 70 contra la API viva, entre cinco y quince minutos
+pytest -m contrato  # más de 90 contra la API viva, entre cinco y quince minutos
 ```
 
 Las fixtures son respuestas **reales** capturadas de la API el 18-ago-2026, con
@@ -899,9 +879,9 @@ como fallo.
 
 | Documento | Para qué |
 |---|---|
-| [docs/herramientas.md](docs/herramientas.md) | Las 34 herramientas: parámetros, valores por defecto y topes. |
+| [docs/herramientas.md](docs/herramientas.md) | Las 38 herramientas: parámetros, valores por defecto y topes. |
 | [docs/recetas.md](docs/recetas.md) | Secuencias que funcionan, con las trampas de cada una y cómo leer el sobre. |
-| [docs/fuentes.md](docs/fuentes.md) | Los 137 datasets: unidad de análisis, campos clave, joins y atribuciones. |
+| [docs/fuentes.md](docs/fuentes.md) | Los 148 datasets: unidad de análisis, campos clave, joins y atribuciones. |
 | [docs/arquitectura.md](docs/arquitectura.md) | Cómo está construido, y qué **no** hace todavía. |
 | [docs/operacion.md](docs/operacion.md) | Diagnóstico: caché, throttling, timeouts, y por qué el servidor no recoge tus cambios. |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Las capas de prueba y cómo añadir un dataset o un filtro. |
@@ -913,8 +893,8 @@ Implementado: núcleo (sobre, presupuesto, caché de dos niveles, HTTP con
 autolímite y circuit breaker, errores tipados, coordenadas), adaptador Socrata
 con subconsultas anidadas, comparación de nombres tolerante a acentos,
 extracción estructurada con exportación a disco, y los módulos de catálogo,
-SECOP, DIVIPOLA, criminalidad, análisis y geometría. CI con las pruebas sin red
-en Python 3.11-3.13 y el contrato programado a diario.
+SECOP, presupuesto, empleo público, DIVIPOLA, criminalidad, análisis y geometría.
+CI con las pruebas sin red en Python 3.11-3.13 y el contrato programado a diario.
 
 **Lo que más trabajo ha costado no es traer datos, es que el servidor no afirme
 de más.** El defecto que más veces se repitió fue declarar como total el número
@@ -934,12 +914,11 @@ quedaba escondida dentro de la suma—. Lo atrapó `test_invariantes.py`, no la
 revisión, y el arreglo volvió a ser cerrar la vía de escritura: `Total.union`
 recibe los pares `(devueltos, límite)` y declara desconocido lo que no consta.
 
-Pendiente: adaptador SDMX para Banco de la República. El adaptador ArcGIS para
-el IGAC dejó de estar pendiente para quedar descartado con los números delante:
-su servicio volvió a responder y no publica capa municipal. El SDMX es además lo que impediría seguir sin deflactar, aunque el Banco no
-publica hoy una API REST abierta de sus series: el servidor advierte que no
-compares montos entre años y ofrece la TRM como segunda unidad, que no es lo
-mismo.
+Pendiente: adaptador SDMX para Banco de la República, que no publica hoy una API
+REST abierta de sus series. Para deflactar ya no hace falta: el IPC mensual llega
+por el Banco Mundial y coincide con el del DANE a dos decimales. El adaptador
+ArcGIS para el IGAC dejó de estar pendiente para quedar descartado con los números
+delante: su servicio volvió a responder y no publica capa municipal.
 
 **La geometría es la pieza más frágil del servidor.** Sigue sin haber endpoint
 oficial utilizable, y desde el 05-nov-2026 ya no por la razón de antes: el
@@ -977,6 +956,6 @@ réplica, que sirve el país entero en 0,9 s.
 
 Código bajo licencia MIT.
 
-Los datos son de la Nación y se publican bajo **CC BY-SA 4.0**: si los
-redistribuyes, propaga la atribución. Cada respuesta del servidor la trae en el
-sobre, junto con la URL reproducible.
+Los datos son de sus entidades, y casi todos se publican bajo **CC BY-SA 4.0**: si
+los redistribuyes, propaga la atribución. Cada respuesta del servidor trae la suya
+en el sobre, junto con la URL reproducible.

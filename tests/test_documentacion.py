@@ -13,7 +13,9 @@ Estas pruebas no juzgan el contenido, solo que se pueda leer.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 
@@ -209,3 +211,45 @@ def test_toda_valla_declara_su_lenguaje(documento: Path):
         f"Vallas sin lenguaje en {_ids(documento)}, líneas {mudas}: una llamada "
         "es `python`, una salida de consola es `text`."
     )
+
+
+# --------------------------------------------------------- enlaces internos
+# Un enlace a un título que no existe no da error: deja al lector arriba de la
+# página. El ancla es el título en minúsculas, sin puntuación y con guiones, pero
+# CONSERVA las tildes: «Cadenas de atribución» es `#cadenas-de-atribución`.
+TITULO = re.compile(r"^#{1,6} +(.+?)\s*$")
+ENLACE = re.compile(r"\]\((?!https?:|mailto:)([^)#\s]*)(?:#([^)\s]+))?\)")
+
+
+def _fuera_de_vallas(documento: Path):
+    dentro = False
+    for n, linea in enumerate(documento.read_text(encoding="utf-8").splitlines(), 1):
+        if linea.lstrip().startswith("```"):
+            dentro = not dentro
+        elif not dentro:
+            yield n, linea
+
+
+def _anclas(documento: Path) -> set[str]:
+    """Las que GitHub pone a cada título. Si se repite, la segunda lleva «-1»."""
+    veces: Counter[str] = Counter()
+    salida = set()
+    for _, linea in _fuera_de_vallas(documento):
+        if titulo := TITULO.match(linea):
+            ancla = re.sub(r"[^\w\- ]", "", titulo[1].lower()).replace(" ", "-")
+            salida.add(f"{ancla}-{veces[ancla]}" if veces[ancla] else ancla)
+            veces[ancla] += 1
+    return salida
+
+
+@pytest.mark.parametrize("documento", DOCUMENTOS, ids=_ids)
+def test_cada_enlace_interno_lleva_a_algo_que_existe(documento: Path):
+    fallos = []
+    for n, linea in _fuera_de_vallas(documento):
+        for ruta, ancla in ENLACE.findall(linea):
+            destino = (documento.parent / unquote(ruta)).resolve() if ruta else documento
+            if not destino.exists():
+                fallos.append(f"  línea {n}: no existe {ruta}")
+            elif ancla and destino.suffix == ".md" and unquote(ancla) not in _anclas(destino):
+                fallos.append(f"  línea {n}: ningún título de {destino.name} da #{ancla}")
+    assert not fallos, f"Enlaces rotos en {_ids(documento)}:\n" + "\n".join(fallos)

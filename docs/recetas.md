@@ -114,7 +114,7 @@ Acota siempre que puedas: una agregación sin filtro hace *full scan* sobre 5,9 
 de filas y puede agotar el tiempo. El sobre lo advierte.
 
 **Los montos son nominales.** Comparar $575.132 de 2018 con $93 millones de 2026
-no dice nada sin deflactar.
+no dice nada hasta [pasarlos a pesos de una misma fecha](#comparar-montos-de-años-distintos).
 
 ### Y antes de dar una suma de dinero, acótala
 
@@ -444,6 +444,198 @@ que buscas es el reparto dentro de una región.
 
 ---
 
+## Cuánto tiene un municipio, y en qué lo gasta
+
+SECOP dice lo que contrató. El presupuesto dice cuánto tenía y cuánto ha salido de
+caja:
+
+```python
+co_presupuesto_ejecucion(entidad="Guaduas")
+```
+
+<!-- salida -->
+**Respuesta:** (seis de sus once columnas)
+
+| corte | presupuesto | comprometido | %_comprometido | pagado | %_pagado |
+| --- | --- | --- | --- | --- | --- |
+| 2023-12 | $51.503.601.707 | $44.598.939.972 | 86,6 | $39.044.998.856 | 75,8 |
+| 2024-12 | $53.164.947.128 | $44.497.384.508 | 83,7 | $41.880.053.376 | 78,8 |
+| 2025-12 | $68.801.853.543 | $57.238.119.148 | 83,2 | $49.630.717.683 | 72,1 |
+| 2026-09 | $102.216.829.610 | $63.198.651.521 | 61,8 | $38.336.711.785 | 37,5 |
+
+
+Dos errores que esa tabla invita a cometer:
+
+**Comparar 2026 con los demás.** Son nueve meses contra doce. Con `trimestre=3` salen
+los cuatro años a la misma altura, y ahí lo comprometido va parejo: 64,9 %, 62,4 %,
+63,6 % y 61,8 %. Lo que baja es lo pagado, del 51,7 % de 2025 al 37,5 %.
+
+**Leer el salto de 2026 como dinero nuevo.** Con `desglose="ingresos"` se ve que un
+tercio, $33.976 millones, son «recursos del balance»: lo que sobró del año anterior.
+Otra parte es inflación, y para eso está la receta siguiente.
+
+Después, en qué se va:
+
+```python
+co_presupuesto_ejecucion(entidad="Guaduas", desglose="sector", limite=4)
+```
+
+<!-- salida -->
+**Respuesta:**
+
+| código | sector | presupuesto | %_del_total | comprometido | %_comprometido | pagado | %_pagado |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 19 | Salud y protección social | $27.444.156.904 | 26,8 | $22.625.016.847 | 82,4 | $22.114.480.424 | 80,6 |
+| 24 | Transporte | $20.986.732.079 | 20,5 | $10.700.256.282 | 51,0 | $1.140.792.619 | 5,4 |
+| 0 | Funcionamiento y deuda (sin programa) | $14.204.767.239 | 13,9 | $8.083.678.092 | 56,9 | $7.197.500.095 | 50,7 |
+| 40 | Vivienda, ciudad y territorio | $10.031.911.967 | 9,8 | $7.498.922.996 | 74,8 | $1.540.433.848 | 15,4 |
+
+
+Y para saber si eso es raro o normal, los vecinos:
+
+```python
+co_presupuesto_ejecucion(desglose="municipios", departamento="Cundinamarca",
+                         orden="menor_ejecucion", entidad="Guaduas")
+```
+
+La respuesta dice que Guaduas es el puesto 25 de 116 y señala a San Francisco, con
+$21.025 millones comprometidos sobre un presupuesto de $15.306. La ley no lo permite,
+así que lo primero es sospechar del reporte: **no es un hallazgo hasta contrastarlo
+con la alcaldía.**
+
+## Comparar montos de años distintos
+
+```python
+co_macro_deflactar(montos={"2023": 51503601707, "2026": 102216829610})
+```
+
+<!-- salida -->
+**Respuesta:**
+
+| periodo | monto | IPC | factor | en pesos de 2026-07 | %_nominal | %_real |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2023 | $51.503.601.707 | 133,97 | 1,1928 | $61.431.022.575 | 0,0 | 0,0 |
+| 2026 | $102.216.829.610 | 157,59 | 1,0140 | $103.642.865.297 | 98,5 | 68,7 |
+
+
+El presupuesto subió un 98,5 % y, en lo que ese dinero compra, un 68,7 %. Pásale todos
+los montos en una sola llamada: la comparación se hace contra el primero.
+
+**Un año vale el promedio de sus meses**, no diciembre, porque un presupuesto se gasta a
+lo largo del año. Si sabes el mes, escríbelo («2026-05») y será más exacto. De 2026
+había siete meses publicados el día de esta consulta, y la respuesta lo dice.
+
+**Es el IPC total nacional**, lo que compra un hogar. Sirve para hablar de poder de
+compra, no para saber si una obra salió cara: para eso el DANE tiene índices de costos
+que no publica por API.
+
+Si lo que hace falta es una segunda unidad y no un deflactor, está el dólar de la fecha
+del contrato:
+
+```python
+co_macro_convertir(monto=1000000000, fecha="2024-01-21")
+```
+
+<!-- salida -->
+**Respuesta:**
+
+| monto (COP) | TRM | fecha de la TRM | monto (USD) |
+| --- | --- | --- | --- |
+| $1.000.000.000 | 3.916,39 | 2024-01-20 | US$ 255.337,19 |
+
+
+**La TRM del 21 es la del 20.** Era domingo, y una TRM rige varios días cuando hay fin
+de semana o festivo. Y convertir **no es deflactar**: el dólar también cambia de valor.
+
+## Cuánta gente trabaja en una entidad
+
+```python
+co_empleo_publico(entidad="Guaduas")
+```
+
+<!-- salida -->
+**Respuesta:**
+
+| entidad | vínculo | personas | mujeres | 63_o_más | con_título | contratos | valor |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| ALCALDIA DE GUADUAS | planta | 56 | 23 | 16 | 10 |  |  |
+| CONCEJO DE GUADUAS | planta | 2 | 1 | 0 | 0 |  |  |
+| PERSONERIA DE GUADUAS | planta | 1 | 1 | 0 | 0 |  |  |
+| ALCALDIA MUNICIPAL DE GUADUAS | contratista | 163 |  |  |  | 164 | $2.187.117.936 |
+| CONCEJO MUNICIPIO DE GUADUAS | contratista | 2 |  |  |  | 2 | $18.400.000 |
+
+
+**59 de planta y 165 contratistas**: 280 por cada 100. Ninguna de las dos fuentes tiene
+a los dos grupos, así que con una sola la respuesta sería falsa.
+
+- **La planta no se mueve.** Es un solo corte, de septiembre de 2026. Con
+  `fecha="2026-12-20"` cambian los contratistas, que bajan a 143, y la planta sigue
+  siendo la de septiembre. La respuesta lo dice.
+- **`valor` es el contrato entero**, no lo pagado ni lo de un mes.
+- **No hay sueldos.** Lo que sí hay es cuánto se va en personal:
+  `co_presupuesto_ejecucion(entidad="Guaduas", desglose="concepto")`. Ahí «gastos de
+  personal» es solo la planta; los contratistas se pagan por inversión.
+
+## Qué nota tiene una entidad en contratación o en transparencia
+
+La Función Pública puntúa cada año a las entidades en hasta diecinueve políticas. Es el
+FURAG:
+
+```python
+co_datos_consultar(dataset_id="daed-z4fw",
+                   seleccionar="id_indice, indice, puntaje_entidad, promedio_grupo_par",
+                   donde="entidad = 'ALCALDIA DE GUADUAS' AND vigencia = '2025' "
+                         "AND id_indice in ('POL04', 'POL05', 'POL15')",
+                   ordenar="id_indice")
+```
+
+<!-- salida -->
+**Respuesta:**
+
+| id_indice | indice | puntaje_entidad | promedio_grupo_par |
+| --- | --- | --- | --- |
+| POL04 | Gestión Presupuestal y Eficiencia Del Gasto Público | 66.67 | 79.87824427 |
+| POL05 | Compras y Contratación Pública | 100 | 82.88615776 |
+| POL15 | Transparencia, Acceso a la Información y Lucha contra la Corrupción | 96.4 | 75.22941476 |
+
+
+**Es autodiagnóstico.** La nota sale de un formulario que responde la propia entidad: un
+100 en compras no dice que contrate bien, dice lo que contestó. Léela siempre contra
+`promedio_grupo_par`, que son las entidades parecidas.
+
+**Para una serie, filtra por `id_indice`.** Los nombres de los índices cambian de un año
+a otro y los códigos no. El código SIGEP de la entidad sí cambia de forma cada año, así
+que tampoco sirve para seguirla: usa el nombre. Las alcaldías van en mayúsculas y sin
+tilde; con `entidad like '%GUADUAS%'` se ven todas las que lo llevan.
+
+## Multas de tránsito de un municipio
+
+```python
+co_datos_agregar(dataset_id="72nf-y4v3", agrupar_por="pagado_si_no",
+                 metricas="count(*) as multas, sum(valor_multa) as valor",
+                 donde="ciudad = 'Guaduas' AND vigencia = '2024'")
+```
+
+<!-- salida -->
+**Respuesta:**
+
+| pagado_si_no | multas | valor | gráfica |
+| --- | --- | --- | --- |
+| SI | 5.586 | $4.216.682.695 | ████████████████ |
+| NO | 1.400 | $1.290.753.001 | ████ |
+
+
+- **Los dos filtros, y el año entre comillas**, porque es texto: sin ellas la fuente
+  contesta un 400. Suele tardar menos de diez segundos, pero hay ratos en que la misma
+  consulta tarda tres minutos; si agota el tiempo, repítela más tarde.
+- **Un cero puede ser el nombre.** Casi todos van con mayúscula inicial y sin tilde
+  («Medellin», «Choconta»), pero La Mesa es «La Mesa - Dept Cundinamarca». Para ver
+  cómo están escritos, `agrupar_por="ciudad"` con `departamento` y `vigencia`.
+- **No están todos los municipios.** En Cundinamarca hay 27 nombres para 116, así que
+  no salir no significa que allí no se multe.
+- **Solo se agrega.** La fila lleva la placa, y la placa lleva a su dueño, así que las
+  filas no salen con ninguna finalidad.
+
 ## Qué publica el Estado sobre una empresa
 
 Una sola llamada antes de cualquier otra cosa:
@@ -471,8 +663,8 @@ co_dossier_documento(documento="899999068")
 **Los ceros son el punto, no el relleno.** La tabla deja escrito qué se miró,
 así que un cero se puede interpretar: sin esa lista, «no encontré sanciones» y
 «no busqué sanciones» se leen igual. Y la respuesta añade lo que **no** sabe
-mirar —procesos judiciales, Registraduría, RUNT, SIMIT, Boletín de Deudores
-Morosos—, que es justo lo que alguien supondría incluido.
+mirar —procesos judiciales, Registraduría, RUNT, lo que se debe en el SIMIT, Boletín
+de Deudores Morosos—, que es justo lo que alguien supondría incluido.
 
 Fíjate en que Ecopetrol **no reporta a Supersociedades**: ausencia ahí no es
 ausencia de actividad, y el dossier lo dice en vez de dejar la celda vacía.
@@ -529,33 +721,6 @@ limpia a nadie.
 Buscar por nombre devuelve homónimos y sin el documento no hay forma de
 distinguirlos. Confundir a dos personas aquí es grave, y la respuesta lo dice.
 
-## Comparar montos de años distintos
-
-No se puede deflactar: el IPC del DANE no tiene API abierta. Lo que hay es una
-segunda unidad, a la TRM de la fecha del contrato:
-
-```python
-co_macro_convertir(monto=1000000000, fecha="2024-01-21")
-```
-
-<!-- salida -->
-**Respuesta:**
-
-| monto (COP) | TRM | fecha de la TRM | monto (USD) |
-| --- | --- | --- | --- |
-| $1.000.000.000 | 3.916,39 | 2024-01-20 | US$ 255.337,19 |
-
-
-Dos cosas que la respuesta aclara y conviene no saltarse:
-
-**La TRM del 21 es la del 20.** Era domingo, y una TRM rige varios días cuando
-hay fin de semana o festivo. Preguntar por igualdad de fecha habría devuelto
-cero habiendo tasa vigente.
-
-**Convertir no es deflactar.** El dólar también cambia de valor, así que dos
-cifras en dólares de años distintos siguen sin ser comparables en poder de
-compra. Es una unidad más, verificable, no un índice de precios.
-
 ## Saber 11 sin caer en el ranking de colegios
 
 La tentación es ordenar colegios por promedio. Antes de eso, una llamada que
@@ -594,15 +759,19 @@ co_crimen_por_municipio(delito="homicidio", anio=2024)
 
 devuelve conteos absolutos, y la siguiente pregunta es siempre la tasa por
 100.000 habitantes. **No hay forma de calcularla aquí.** El DANE no publica las
-proyecciones de población por API: bajo su atribución en `datos.gov.co` hay
-exactamente dos datasets, los dos de DIVIPOLA.
+proyecciones de población por API: lo que tiene en `datos.gov.co` son seis
+datasets, tres de DIVIPOLA y tres de la encuesta de arroz.
 
 La población de 5 a 16 años del MinEducación (`co_educacion_indicadores`) **no
 sirve de denominador**: ni es población total ni el rango de edad coincide con
 el de las víctimas. Usarla produciría una cifra con aspecto de tasa y sin
 significado.
 
-El *resource* `co://sin-fuente-abierta` lo dice por escrito, con el IPC y las
+Tampoco hay **sueldos**: la caracterización del empleo público trae un salario
+promedio por entidad que es cero en 116 y queda por debajo del mínimo en 898. Lo que
+se puede dar es cuánta gente hay y cuánto se gasta en personal.
+
+El *resource* `co://sin-fuente-abierta` lo dice por escrito, con el IPC por ciudad y las
 fuentes con captcha, para que la respuesta correcta sea decirlo y no buscar un
 sustituto que no lo es.
 
