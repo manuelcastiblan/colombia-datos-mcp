@@ -99,12 +99,16 @@ async def exportar(dataset_id: str, nombre_archivo: str, donde=None, seleccionar
     # exportar no hay por qué preguntarle nada.
     if not agrupando:
         privacidad.exige_agregado(dataset_id, que="Una exportación de filas")
-    grupos = None
+    grupos, nombrada = None, None
+    ignorado = seleccionar if agrupando else None
     if agrupando:
         from .catalogo import grupos_soql
 
         seleccion_grupos, grupos, _claves = grupos_soql(agrupar_por)
         seleccionar = f"{seleccion_grupos}, {metricas or 'count(*) as total'}"
+        nombrada = privacidad.exige_para_agregar(
+            dataset_id, finalidad, seleccion=socrata.por_comas(seleccionar),
+            filtros=(donde, teniendo))
         # Paginar exige un orden estable y en una agregación el único que lo es
         # son las claves de grupo: la métrica empata y los empates se reordenan
         # entre página y página.
@@ -138,20 +142,11 @@ async def exportar(dataset_id: str, nombre_archivo: str, donde=None, seleccionar
             break
 
     personas = False
-    if agrupando:
-        from .catalogo import _campos_citados as _citados
-
-        if (privacidad.es_dataset_personal(dataset_id)
-                and any(privacidad.es_columna_documento(c)
-                        for c in _citados(agrupar_por))):
-            personas = True
-            finalidad = privacidad.exige_finalidad(
-                finalidad,
-                que=f"Exportar {dataset_id} agrupado por documento",
-                alternativa="agrupar por entidad, departamento, año o tipo",
-            )
-            filas = privacidad.redacta_filas(filas)
-    elif privacidad.hay_personas(dataset_id, filas):
+    con_documento = privacidad.salidas_con_documento(socrata.por_comas(seleccionar))
+    if nombrada:
+        personas, finalidad = True, nombrada
+        filas = privacidad.redacta_filas(filas, columnas=con_documento)
+    elif not agrupando and privacidad.hay_personas(dataset_id, filas):
         personas = True
         finalidad = privacidad.exige_finalidad(
             finalidad,
@@ -162,7 +157,8 @@ async def exportar(dataset_id: str, nombre_archivo: str, donde=None, seleccionar
         filas = privacidad.redacta_filas(
             filas,
             es_juridica=(privacidad.juridica_en_rues
-                         if str(dataset_id) == "c82u-588k" else None))
+                         if str(dataset_id) == "c82u-588k" else None),
+            columnas=con_documento)
 
     # Sin `total_coincidencias`: el sobre diría "0 fila(s) de N" y añadiría el
     # aviso de "estás viendo una parte", que aquí es justo lo contrario de lo
@@ -216,6 +212,10 @@ async def exportar(dataset_id: str, nombre_archivo: str, donde=None, seleccionar
             f"registro de la fuente. Paginado por `{ordenar}`, que es el único "
             "orden estable: la métrica empata y los empates se reordenan."
         )
+    if ignorado:
+        sobre.advertir(
+            f"`seleccionar` ({ignorado}) no se ha usado: al agrupar, las columnas son "
+            "las de `agrupar_por` y `metricas`. Lo que falte, pídelo en `metricas`.")
     if not completo:
         sobre.advertir(
             f"El fichero tiene {len(filas)}"

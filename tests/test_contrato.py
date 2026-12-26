@@ -1015,8 +1015,16 @@ async def test_los_dos_datasets_de_la_tienda_virtual_son_el_mismo_dato():
     )
 
 
-# ================================================ presupuesto e inflación ===
+# ================================ presupuesto, empleo público e inflación ===
 GUADUAS = "212025320"
+
+
+async def test_las_familias_de_presupuesto_y_empleo_siguen_existiendo():
+    faltantes = [f"{familia}.{clave}={ds.id}"
+                 for familia in ("presupuesto", "empleo", "transito")
+                 for clave, ds in reg.FAMILIAS[familia].items()
+                 if not await socrata.esquema(ds.id)]
+    assert not faltantes, f"datasets desaparecidos: {faltantes}"
 
 
 async def test_el_codigo_del_chip_lleva_dentro_el_divipola():
@@ -1163,3 +1171,29 @@ async def test_el_ipc_del_banco_mundial_es_el_del_dane():
     medidos = {a: round(serie[f"{a}-12"] / serie["2018-12"] * 100, 2) for a in oficiales}
     assert medidos == oficiales
     assert (len(serie), next(iter(serie))) >= (475, "1987-01")
+
+
+async def test_el_documento_es_un_numero_en_los_pep_y_un_texto_en_los_conflictos():
+    """El dossier lo compara de las dos formas: al revés, la fuente da un error."""
+    tipos = {}
+    for clave in ("pep", "conflictos"):
+        esquema = await socrata.esquema(reg.EMPLEO[clave].id)
+        tipos[clave] = next(c["tipo"] for c in esquema["columnas"]
+                            if c["campo"] == "numero_documento")
+    assert (tipos["pep"], tipos["conflictos"]) == ("Number", "Text")
+
+
+async def test_las_multas_contestan_con_ciudad_y_anio():
+    """La receta de la documentación. El año va entre comillas, porque la columna es
+    text, y la ciudad sin tilde. Con un municipio mediano, que en frío contesta
+    antes que Medellín."""
+    assert await socrata.contar(reg.TRANSITO["multas"].id,
+                                donde="ciudad='Chia' AND vigencia='2023'") > 1000
+
+
+async def test_el_furag_se_filtra_por_el_codigo_del_indice():
+    r = await socrata.consultar(
+        reg.EMPLEO["furag"].id, seleccionar="vigencia, id_indice, count(*) as n",
+        donde="id_indice in ('POL05','POL15')", agrupar="vigencia, id_indice", limite=100)
+    anios = {f["vigencia"] for f in r["filas"] if f["id_indice"] == "POL05"}
+    assert {"2022", "2023", "2024", "2025"} <= anios

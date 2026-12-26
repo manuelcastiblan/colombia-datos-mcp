@@ -640,6 +640,23 @@ async def busca_nombres(
     return hallados if hallados.grupos else vacio
 
 
+def por_comas(expresion: str | None) -> list[str]:
+    """Parte una lista de SoQL por sus comas, sin romper las de una función.
+
+    `substring(cod_programatico_mga, 1, 2) as sector` es UNA columna. Partir por
+    todas las comas la convertía en tres trozos que la fuente rechazaba.
+    """
+    partes, abiertos, trozo = [], 0, ""
+    for c in str(expresion or ""):
+        abiertos += (c == "(") - (c == ")")
+        if c == "," and abiertos <= 0:
+            partes.append(trozo)
+            trozo = ""
+        else:
+            trozo += c
+    return [p.strip() for p in (*partes, trozo) if p.strip()]
+
+
 # ------------------------------------------------------- consulta anidada --
 def arma_soql(
     seleccionar: str,

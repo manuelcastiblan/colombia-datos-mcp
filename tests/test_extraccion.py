@@ -114,6 +114,20 @@ async def test_exportar_agrupado_saca_la_tabla_de_grupos(monkeypatch):
     assert "grupo" in salida["texto"]
 
 
+async def test_exportar_agrupado_dice_que_no_uso_seleccionar(monkeypatch):
+    """Pedir `max(x)` en `seleccionar` y agrupar daba un fichero sin esa columna y
+    sin una palabra: el hueco se descubría al abrirlo."""
+    red = RedFalsa({"api/catalog/v1": {"results": []},
+                    "/resource/jbjy-vk9h.json": _filas_de_contratos})
+    monkeypatch.setattr(socrata, "_http", red)
+    salida = await exportar.exportar(
+        "jbjy-vk9h", "entidades", agrupar_por="nombre_entidad",
+        seleccionar="max(valor_del_contrato) as mayor")
+    assert "`seleccionar` (max(valor_del_contrato) as mayor) no se ha usado" in salida["texto"]
+    salida = await exportar.exportar("jbjy-vk9h", "entidades", agrupar_por="nombre_entidad")
+    assert "no se ha usado" not in salida["texto"]
+
+
 async def test_exportar_sin_agrupar_no_manda_group(monkeypatch):
     red = RedFalsa({"api/catalog/v1": {"results": []},
                     "/resource/jbjy-vk9h.json": _filas_de_contratos})

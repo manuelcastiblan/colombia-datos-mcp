@@ -7,6 +7,7 @@ import pytest
 from fastmcp.exceptions import ToolError
 
 from colombia_datos_mcp.adapters import socrata
+from colombia_datos_mcp.core import privacidad
 from colombia_datos_mcp.core.cache import Cache
 from colombia_datos_mcp.registry import datasets as reg
 from colombia_datos_mcp.server import mcp
@@ -96,6 +97,14 @@ async def test_recursos_publicados():
     assert uris == {"co://secop/datasets", "co://secop/joins", "co://atribuciones",
                     "co://privacidad/politica", "co://fuentes/familias",
                     "co://sin-fuente-abierta"}
+
+
+async def test_la_politica_publicada_nombra_todas_las_fuentes_con_personas():
+    doc = json.loads((await mcp.read_resource("co://privacidad/politica")).contents[0].content)
+    con_finalidad, solo_agregado = (doc["todas"][c] for c in ("con_finalidad", "solo_agregado"))
+    assert set(con_finalidad) == privacidad.PERSONALES
+    assert set(solo_agregado) == privacidad.MICRODATO
+    assert all([*con_finalidad.values(), *solo_agregado.values()]), "hay una fuente sin nombre"
 
 
 async def test_llamada_completa_devuelve_markdown_con_procedencia(monkeypatch):

@@ -1075,6 +1075,8 @@ JOINS = (
     ("5c7g-ptic.id_entidad", "4f7r-epif.codigo_entidad"),
     ("5c7g-ptic.id_entidad", "22ah-ddsj.codigo_entidad"),
     ("5c7g-ptic.id_entidad", "9axr-9gnb.codigo_entidad"),
+    # La planta y la contratación: 18 de 25 NIT (26-dic-2026)
+    ("h8rs-jxum.nit", "jbjy-vk9h.nit_entidad"),
 )
 
 # Pares que PARECEN una llave y no lo son. Están aquí para que nadie los
@@ -1090,6 +1092,12 @@ JOINS_FALSOS = (
      "(«CONINT/MOG 015-2019»), no el número del proceso en SECOP I"),
     ("f789-7hwg.numero_de_constancia", "36vw-pbq2.id_proceso",
      "misma forma 99-99-99999999 y aun así cero coincidencias en 24 llaves"),
+    ("h8rs-jxum.nit", "5c7g-ptic.nit",
+     "el CHIP escribe el dígito de verificación tras dos puntos, «899999701:4»: "
+     "literal cruzan 0 de 25, y quitando lo que va detrás, 25 de 25"),
+    ("h8rs-jxum.c_digo_sigep", "daed-z4fw.c_digo_sigep",
+     "el FURAG escribe el mismo código de otra forma cada año: «626», «0626», "
+     "«00626», y «1,832» con coma de miles. Hay que compararlo como número"),
     ("d9mu-h6ar.cuenta", "4f7r-epif.cuenta",
      "la inversión es la cuenta 2.99 en la programación y la 2.3 en la "
      "ejecución: el cruce la deja toda sin presupuesto"),
@@ -1177,6 +1185,17 @@ ATRIBUCIONES = {
     "JCC": "Unidad Administrativa Especial Junta Central de Contadores - JCC, Bogotá D.C.",
     "MinHacienda": "Ministerio de Hacienda y Crédito Público - MinHacienda, Bogotá D.C.",
     "Contaduría": "Unidad Administrativa Especial Contaduría General de la Nación, Bogotá D.C.",
+    # Las declaraciones de conflictos de interés cuelgan de la tercera, que solo
+    # se distingue de la primera en el punto final.
+    "DAFP": (
+        "Departamento Administrativo de la Función Pública - DAFP, Bogotá D.C.",
+        "Departamento Administrativo de la Función Pública",
+        "Departamento Administrativo de la Función Pública - DAFP, Bogotá D.C",
+    ),
+    "FCM": (
+        "Federación Colombiana de Municipios - FCM, Bogotá D.C.",
+        "Federación Colombiana de Municipios",
+    ),
 }
 
 
@@ -2664,6 +2683,142 @@ PRESUPUESTO = {
 }
 
 
+# ---------------------------------------------------------------- empleo --
+# Quién trabaja en el Estado. La planta es una fila por entidad, sin nombres; las
+# otras dos de personas traen nombre y cédula, y por eso pasan por el motor de
+# privacidad. El FURAG no es de personas: es la nota que la Función Pública le
+# pone a cada entidad. Verificado el 26-dic-2026.
+EMPLEO = {
+    "planta": Dataset(
+        id="h8rs-jxum",
+        nombre="Función Pública - Caracterización del empleo público (SIGEP II)",
+        unidad="una entidad pública con su planta en un único corte",
+        campos_clave={"sigep": "c_digo_sigep", "entidad": "nombre_de_la_entidad",
+                      "nit": "nit", "orden": "orden", "nivel": "nivel",
+                      "naturaleza": "naturaleza_jur_dica",
+                      "hombres": "genero_hombre", "mujeres": "genero_mujer"},
+        campos_resumen=("c_digo_sigep", "nombre_de_la_entidad", "nit", "orden",
+                        "naturaleza_jur_dica", "genero_hombre", "genero_mujer",
+                        "edad_63_y_mas"),
+        notas=(
+            "4.166 entidades en un solo corte, septiembre de 2026: no es una "
+            "serie. Son 158.544 personas en 222 entidades nacionales y 133.076 en "
+            "3.943 territoriales.",
+            "Es la planta reportada al SIGEP, no toda la nómina del Estado: el "
+            "Ejército figura con 4.494 personas.",
+            "`departamento`, `municipio` y los códigos DIVIPOLA vienen vacíos en "
+            "todas las filas. Para situar una entidad hay que pasar por el NIT.",
+            "`salario_mensual_promedio` no se puede usar: es cero en 116 "
+            "entidades y queda por debajo del salario mínimo en 898.",
+            "`genero_hombre`, `genero_mujer` y `genero_no_binario` son text; las "
+            "edades y los niveles educativos, number.",
+        ),
+    ),
+    "pep": Dataset(
+        id="3qxn-uc22",
+        nombre="Función Pública - Personas Expuestas Políticamente (PEP)",
+        unidad="un cargo de una persona expuesta políticamente",
+        campos_clave={"documento": "numero_documento", "nombre": "nombre_pep",
+                      "cargo": "denominacion_cargo", "entidad": "nombre_entidad",
+                      "desde": "fecha_vinculacion", "hasta": "fecha_desvinculacion"},
+        campos_resumen=("nombre_pep", "denominacion_cargo", "nombre_entidad",
+                        "fecha_vinculacion", "fecha_desvinculacion"),
+        notas=(
+            "42.678 cargos de 34.359 personas, con nombre y cédula. Estar aquí NO "
+            "es una irregularidad: es haber ocupado un cargo con mando o con "
+            "firma sobre dinero público, y obliga a quien contrate con esa "
+            "persona a mirar con más cuidado (Decreto 830 de 2021).",
+            "La calidad dura lo que el cargo y dos años más, y la lista solo "
+            "guarda ese tramo: la desvinculación más antigua es de noviembre de "
+            "2024. Quien salió antes ya no está.",
+            "`fecha_desvinculacion` es text y en 33.284 filas dice "
+            "«NODISPONIBLE EN LA FUENTE»: el cargo sigue, o nadie reportó la "
+            "salida.",
+        ),
+    ),
+    "conflictos": Dataset(
+        id="83qu-fqy5",
+        nombre="Función Pública - Declaraciones de conflictos de interés",
+        unidad="una declaración de una persona",
+        campos_clave={"documento": "numero_documento", "entidad": "nombre_entidad",
+                      "cargo": "cargo_declarante", "tipo": "tipo_declaracion",
+                      "contratista": "declarante_es_contratista",
+                      "anio": "ano_gravable_declarac_iyr",
+                      "fecha": "fecha_publicac_declarac"},
+        campos_resumen=("fecha_publicac_declarac", "primer_nombre_declarante",
+                        "primer_apellido_declarante", "segundo_apellido_declarante",
+                        "nombre_entidad", "cargo_declarante",
+                        "declarante_es_contratista", "tipo_declaracion",
+                        "parientes_conflictos_interes",
+                        "intereses_directos_actuaciones",
+                        "otros_posibles_conflictos"),
+        notas=(
+            "3.607.836 declaraciones de la Ley 2013 de 2019, con nombre y cédula; "
+            "3.223.613 son de contratistas. Una misma persona aparece una vez por "
+            "cada declaración que ha presentado.",
+            "Marcar «SI» es CUMPLIR: la ley pide declarar el posible conflicto, y "
+            "no significa que lo haya. El 97 % marca «NO» en parientes, en "
+            "intereses directos y en otros.",
+            "`descripc_otros_posibles` es texto libre y a veces nombra a "
+            "familiares, que no son personas públicas.",
+        ),
+    ),
+    "furag": Dataset(
+        id="daed-z4fw",
+        nombre="Función Pública - FURAG, medición del desempeño institucional",
+        unidad="el puntaje de una entidad en un índice y un año",
+        campos_clave={"sigep": "c_digo_sigep", "entidad": "entidad",
+                      "anio": "vigencia", "indice": "id_indice",
+                      "nombre_indice": "indice", "puntaje": "puntaje_entidad",
+                      "par": "grupa_par", "promedio_par": "promedio_grupo_par"},
+        campos_resumen=("vigencia", "entidad", "id_indice", "indice",
+                        "puntaje_entidad", "promedio_grupo_par",
+                        "quintil_grupo_par"),
+        notas=(
+            "1.011.662 filas de 2022 a 2025. Es AUTODIAGNÓSTICO: la nota sale de "
+            "un formulario que responde la propia entidad.",
+            "Se lee contra `promedio_grupo_par`, que son las entidades "
+            "comparables, y no contra todas.",
+            "Los nombres de los índices cambian de un año a otro: para una serie "
+            "hay que filtrar por `id_indice` (POL05 es compras y contratación, "
+            "POL15 transparencia).",
+            "El código SIGEP de una misma entidad cambia de forma cada año: "
+            "Guaduas es «626» en 2022, «0626» en 2023 y 2024 y «00626» en 2025, y "
+            "los de cuatro cifras llevan en 2022 una coma de miles («1,832»).",
+        ),
+    ),
+}
+
+
+# -------------------------------------------------------------- tránsito --
+TRANSITO = {
+    "multas": Dataset(
+        id="72nf-y4v3",
+        nombre="Federación Colombiana de Municipios - Multas reportadas en el SIMIT",
+        unidad="una multa de tránsito impuesta a un vehículo",
+        campos_clave={"anio": "vigencia", "municipio": "ciudad",
+                      "departamento": "departamento", "valor": "valor_multa",
+                      "pagada": "pagado_si_no", "placa": "placa"},
+        notas=(
+            "31.839.717 multas de 2019 a 2025, con la PLACA del vehículo, que "
+            "lleva a su dueño: solo se agrega.",
+            "Hay que filtrar por `ciudad` y `vigencia` a la vez, el año entre "
+            "comillas porque es text. Suele contestar en menos de diez segundos, "
+            "pero hay ratos en que la misma consulta tarda tres minutos: si agota "
+            "el tiempo, repítela más tarde. Por ciudad sola son de 20 segundos a "
+            "dos minutos.",
+            "`ciudad` no cubre todos los municipios: en Cundinamarca hay 27 "
+            "nombres para 116. Casi todos van con mayúscula inicial y sin tilde "
+            "(«Medellin», «Choconta»), pero hay «Cajicá», «La Mesa - Dept "
+            "Cundinamarca» y «SIBATÉ - DEPT CUNDINAMARCA». Si da cero, agrupa por "
+            "`ciudad` con `departamento` y `vigencia` para ver cómo está escrito.",
+            "`fecha_multa` es text con la forma dd/mm/aaaa: no se puede ordenar "
+            "ni comparar por ella.",
+        ),
+    ),
+}
+
+
 # Fuentes que estuvieron en el registro y su entidad ha cerrado. Salen de las
 # familias para que ninguna herramienta gaste una consulta en ellas, y no se
 # borran del todo: siguen en el motor de privacidad —si reabren, volverán a traer
@@ -2705,12 +2860,20 @@ SIN_FUENTE_ABIERTA = {
     ),
     "rama_judicial": (
         "El EXPEDIENTE judicial —la consulta de procesos de la Rama—, la "
-        "Registraduría, el RUNT y el SIMIT solo se consultan por formulario web "
-        "con captcha, no por API abierta. No entran en un servidor que se "
-        "define como «sin credenciales». Lo que sí hay en el registro es la "
-        "etapa procesal agregada del SPOA de la Fiscalía (dbdv-iihs), que no "
-        "es el expediente y no se puede cruzar por documento: viene "
-        "anonimizada."
+        "Registraduría, el RUNT y el estado de cuenta del SIMIT solo se consultan "
+        "por formulario web con captcha, no por API abierta. No entran en un "
+        "servidor que se define como «sin credenciales». Lo que sí hay en el "
+        "registro es la etapa procesal agregada del SPOA de la Fiscalía "
+        "(dbdv-iihs), que no es el expediente y no se puede cruzar por documento "
+        "porque viene anonimizada, y el historial de multas de tránsito "
+        "(72nf-y4v3), que trae la placa y no a la persona, y solo se agrega."
+    ),
+    "nomina_y_salarios": (
+        "No hay cuánto gana nadie. La caracterización del empleo público "
+        "(h8rs-jxum) trae un salario promedio por entidad que es cero en 116 y "
+        "queda por debajo del salario mínimo en 898, así que no sirve. Lo que se "
+        "puede decir es cuánto gasta en personal cada entidad territorial "
+        "(co_presupuesto_ejecucion, desglose='concepto')."
     ),
 }
 
@@ -2727,6 +2890,7 @@ FAMILIAS = {
     "macro": MACRO, "fiscalia": FISCALIA, "regalias": REGALIAS,
     "forense": FORENSE, "operativos": OPERATIVOS, "conflicto": CONFLICTO,
     "penitenciario": PENITENCIARIO, "agro": AGRO, "presupuesto": PRESUPUESTO,
+    "empleo": EMPLEO, "transito": TRANSITO,
 }
 
 

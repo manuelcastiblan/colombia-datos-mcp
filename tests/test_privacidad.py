@@ -8,9 +8,14 @@ impide devolver una persona identificada sin que conste para qué.
 
 import pytest
 
+from colombia_datos_mcp.adapters import socrata
 from colombia_datos_mcp.core import privacidad
+from colombia_datos_mcp.core.cache import Cache
 from colombia_datos_mcp.core.envelope import Sobre, Total
 from colombia_datos_mcp.core.errors import ErrorPrivacidad, ErrorValidacion
+from colombia_datos_mcp.domain import analisis, catalogo, exportar
+
+from .fuente_simulada import FuenteSimulada
 
 
 @pytest.fixture(autouse=True)
@@ -146,6 +151,7 @@ def test_se_reconocen_las_columnas_de_documento(campo):
     "tipo_identificacion", "nombre_tipo_identificacion", "clase_identificacion",
     "codigo_clase_identificacion", "digito_verificacion", "nit_entidad",
     "nit_de_la_entidad", "codigo_entidad", "razon_social", "municipio",
+    "tipo_documento", "tipo_documento_representante_legal",
 ])
 def test_no_se_enmascara_lo_que_no_es_un_documento_de_persona(campo):
     """`nit_entidad` es el de un organismo público y `clase_identificacion` es
@@ -275,3 +281,159 @@ def test_un_nit_de_diez_digitos_tambien_se_reconoce_como_empresa():
     natural, aviso = privacidad.resuelve_persona(
         "8909039388", [privacidad.RUES_NATURAL])
     assert natural is False and aviso is not None
+
+
+# ------------------------------------------------- agregar sin señalar --
+# «Agregar nunca pide permiso» vale mientras la pregunta sea por una población.
+# La primera puerta solo miraba si la clave de grupo se llamaba como un documento.
+PEP, SIRI, RUES, SIMIT = "3qxn-uc22", "iaeu-rcn6", "c82u-588k", "72nf-y4v3"
+CONFLICTOS = "83qu-fqy5"
+
+
+@pytest.mark.parametrize("seleccion", [
+    ["numero_documento", "count(*) as n"],
+    ["nombre_pep", "count(*) as n"],                          # por el nombre
+    ["numero_documento as d", "count(*) as n"],               # con alias
+    ["nombre_entidad", "max(numero_documento) as x"],         # como métrica
+    ["upper(nombre_pep) as grupo", "count(*) as n"],          # dentro de una función
+])
+def test_agrupar_por_algo_que_senala_a_una_persona_exige_finalidad(seleccion):
+    with pytest.raises(ErrorPrivacidad):
+        privacidad.exige_para_agregar(PEP, seleccion=seleccion)
+    assert privacidad.exige_para_agregar(PEP, "periodismo", seleccion=seleccion) == "periodismo"
+
+
+@pytest.mark.parametrize("seleccion,filtro", [
+    (["nombre_entidad", "count(*) as n"], None),
+    (["nombre_entidad", "count(distinct numero_documento) as personas"], None),
+    (["denominacion_cargo", "count(*) as n"], "numero_documento is not null"),
+    (["nombre_entidad", "count(*) as n"], "nombre_entidad = 'ALCALDIA DE MACONDO'"),
+])
+def test_las_preguntas_sobre_poblaciones_siguen_sin_pedir_permiso(seleccion, filtro):
+    """Cuántas personas hay no señala a ninguna, aunque para contarlas haya que
+    mirar la columna del documento."""
+    assert privacidad.exige_para_agregar(PEP, seleccion=seleccion, filtros=(filtro,)) is None
+
+
+@pytest.mark.parametrize("filtro", [
+    "numero_documento = 79123456",
+    "numero_documento in ('79123456', '899999068')",
+    "nombre_pep like '%BUENDIA%'",
+])
+def test_filtrar_por_alguien_es_preguntar_por_alguien(filtro):
+    """Los cargos de una cédula, agrupados por entidad, son la ficha de su dueño."""
+    with pytest.raises(ErrorPrivacidad):
+        privacidad.exige_para_agregar(PEP, seleccion=["nombre_entidad"], filtros=(filtro,))
+
+
+def test_el_texto_que_nombra_a_la_familia_cuenta_como_un_nombre():
+    """Son 6.870 descripciones escritas a mano, y algunas dicen quién es el pariente.
+    La casilla de al lado, en cambio, solo dice SI o NO."""
+    with pytest.raises(ErrorPrivacidad):
+        privacidad.exige_para_agregar(CONFLICTOS, seleccion=["descripc_otros_posibles"])
+    assert privacidad.exige_para_agregar(
+        CONFLICTOS, seleccion=["otros_posibles_conflictos", "count(*) as n"]) is None
+
+
+def test_el_nit_de_una_empresa_no_pide_finalidad_al_filtrar():
+    """El RUES mezcla personas y sociedades, y el NIT de una sociedad es público."""
+    assert privacidad.exige_para_agregar(
+        RUES, seleccion=["camara_comercio"], filtros=("nit = '899999068'",)) is None
+
+
+def test_en_el_microdato_no_hay_finalidad_que_abra_la_fila():
+    """La placa lleva a su dueño. Contar cuántas hay, no."""
+    for seleccion, filtro in ((["placa", "count(*) as n"], None),
+                              (["vigencia"], "placa = 'ABC123'")):
+        with pytest.raises(ErrorPrivacidad) as e:
+            privacidad.exige_para_agregar(SIMIT, "periodismo", seleccion=seleccion,
+                                          filtros=(filtro,))
+        assert "count(distinct placa)" in e.value.sugerencia
+    assert privacidad.exige_para_agregar(
+        SIMIT, seleccion=["ciudad", "count(distinct placa) as vehiculos"]) is None
+
+
+def test_la_segunda_etapa_es_la_que_se_ve():
+    """Cuántos vehículos repiten se responde agrupando por placa y sin enseñar
+    ninguna; sacar la placa en la segunda etapa sí las enseña."""
+    grupos = ["placa as p", "count(*) as n"]
+    assert privacidad.exige_para_agregar(
+        SIMIT, seleccion=grupos, luego="count(*) as vehiculos, sum(n) as multas") is None
+    for luego in ("p, n", "max(p) as una"):
+        with pytest.raises(ErrorPrivacidad):
+            privacidad.exige_para_agregar(SIMIT, seleccion=grupos, luego=luego)
+
+
+def test_lo_que_no_trae_personas_no_pasa_por_la_puerta():
+    assert privacidad.exige_para_agregar(
+        "jbjy-vk9h", seleccion=["documento_proveedor"],
+        filtros=("documento_proveedor = '79123456'",)) is None
+
+
+def test_un_alias_no_deja_la_cedula_sin_enmascarar():
+    seleccion = ["numero_documento as d", "nombre_entidad", "count(*) as n"]
+    columnas = privacidad.salidas_con_documento(seleccion)
+    assert columnas == {"d"}
+    [fila] = privacidad.redacta_filas([{"d": "1023456789", "n": "2"}], columnas=columnas)
+    assert fila == {"d": "10••••••89", "n": "2"}
+    assert privacidad.salidas_con_documento(seleccion, ["max(d) as x", "sum(n) as n"]) == {"d", "x"}
+
+
+def test_un_numero_largo_no_es_una_cedula_si_no_hay_columna_de_documento():
+    """Si no, la consulta reproducible saldría con el importe tachado."""
+    assert privacidad.documentos_de_personas("valor > 1000000") == []
+    assert privacidad.documentos_de_personas("numero_documento = 79123456") == ["79123456"]
+
+
+# ------------------------------------------------------ por todas las vías --
+# Lo de arriba prueba la puerta; esto, que no haya por dónde rodearla. En cada fuente
+# hay una persona inventada y las consultas se ejecutan, así que una vía abierta la
+# traería de verdad. La primera columna es la que no señala a nadie.
+PERSONAS = {
+    PEP: {"nombre_entidad": "E1", "numero_documento": 79123456, "nombre_pep": "Juana Inventada",
+          "enlace_hoja_vida_sigep": "https://ejemplo.test/1"},
+    CONFLICTOS: {"nombre_entidad": "E1", "numero_documento": "79123456",
+                 "primer_nombre_declarante": "Juana", "primer_apellido_declarante": "Inventada",
+                 "descripc_otros_posibles": "Mi hermana Petra trabaja allí"},
+    SIRI: {"entidad_sancionado": "E1", "numero_identificacion": "79123456",
+           "primer_nombre": "Juana", "primer_apellido": "Inventada"},
+    RUES: {"camara_comercio": "FACATATIVA", "numero_identificacion": "79123456",
+           "primer_nombre": "Juana", "categoria_matricula": "PERSONA NATURAL"},
+    SIMIT: {"ciudad": "Macondo", "placa": "ZZZ999"},
+}
+
+
+class _SinEsquema(FuenteSimulada):
+    async def get_json(self, url, params=None, headers=None):
+        if "/resource/" not in url:
+            return {"results": []}
+        return await super().get_json(url, params, headers)
+
+
+@pytest.mark.parametrize("ds, columna", [
+    (ds, c) for ds, fila in PERSONAS.items() for c in list(fila)[1:] if c != "categoria_matricula"])
+async def test_ninguna_via_generica_devuelve_a_una_persona_sin_finalidad(
+        ds, columna, monkeypatch, tmp_path):
+    monkeypatch.setattr(socrata, "_http", _SinEsquema({ds: [PERSONAS[ds]]}))
+    monkeypatch.setattr(socrata, "cache", Cache(tmp_path / "cache"))
+    monkeypatch.setattr(exportar, "DIR_EXPORT", tmp_path / "export")
+    otra = next(iter(PERSONAS[ds]))
+
+    grupos = [dict(agrupar_por=g) for g in (columna, f"{columna} as x", f"upper({columna}) as x",
+                                            f"{otra}, {columna}")]
+    grupos += [dict(agrupar_por=otra, metricas=m) for m in (f"max({columna}) as x",
+                                                            f"count(*) as n, min(lower({columna}))")]
+    filas = [dict(seleccionar=s) for s in (columna, f"{columna} as x", f"max({columna}) as x", None)]
+    intentos = [("perfilar", analisis.perfilar(ds, columna))]
+    intentos += [(f"agregar {g}", catalogo.agregar(ds, **g)) for g in grupos]
+    intentos += [(f"consultar {f}", catalogo.consultar(ds, **f)) for f in filas]
+    intentos += [(f"exportar {a}", exportar.exportar(ds, "f", **a)) for a in grupos + filas]
+    abiertas = []
+    for via, intento in intentos:
+        try:
+            await intento
+            abiertas.append(via)
+        except ErrorPrivacidad:
+            pass
+    assert not abiertas, f"{ds}: contestan sin finalidad {abiertas}"
+    assert not (tmp_path / "export").exists(), "el fichero se escribió antes de preguntar"

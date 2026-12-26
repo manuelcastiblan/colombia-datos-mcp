@@ -191,11 +191,17 @@ async def consultar(dataset_id, seleccionar=None, donde=None, ordenar=None,
         privacidad.exige_agregado(dataset_id, que="Una consulta de filas")
 
     if nivel is Detalle.CONTEO:
+        # Contar las filas de UNA persona es preguntar por ella.
+        nombrada = privacidad.exige_para_agregar(dataset_id, finalidad, filtros=(donde,))
         total = await socrata.contar(dataset_id, donde=donde)
         sobre = Sobre(datos=[], total=Total.contado(total), detalle=nivel, fuente=fuente,
-                      consulta=socrata.url_reproducible(
-                          f"{socrata.BASE_DATOS}/resource/{dataset_id}.json",
-                          {"$select": "count(*)", "$where": donde}))
+                      consulta=privacidad.redacta_consulta(
+                          socrata.url_reproducible(
+                              f"{socrata.BASE_DATOS}/resource/{dataset_id}.json",
+                              {"$select": "count(*)", "$where": donde}),
+                          *(privacidad.documentos_de_personas(donde) if nombrada else ())))
+        if nombrada:
+            privacidad.avisa(sobre, finalidad=nombrada)
         return sobre.render(lambda _f: f"**{fmt.numero(total)}** filas coinciden con el filtro.")
 
     pedido = int(limite)
@@ -231,16 +237,22 @@ async def consultar(dataset_id, seleccionar=None, donde=None, ordenar=None,
             columnas, aviso_resumen = _resumen_heuristico(filas)
         filas = _proyecta(filas, columnas)
 
+    consulta, nombrados = r["consulta"], []
     if personas:
         filas = privacidad.redacta_filas(
             filas,
-            es_juridica=privacidad.juridica_en_rues if _ES_RUES(dataset_id) else None)
+            es_juridica=privacidad.juridica_en_rues if _ES_RUES(dataset_id) else None,
+            columnas=privacidad.salidas_con_documento(socrata.por_comas(seleccionar)))
+        nombrados = privacidad.documentos_de_personas(donde)
+        consulta = privacidad.redacta_consulta(consulta, *nombrados)
 
     sobre = Sobre(datos=filas, total=Total.contado(total), offset=offset,
                   orden=r.get("orden") or ordenar, detalle=nivel,
-                  consulta=r["consulta"], fuente=fuente)
+                  consulta=consulta, fuente=fuente)
     if personas:
         privacidad.avisa(sobre, finalidad=finalidad)
+    if nombrados:
+        sobre.advertir(privacidad.AVISO_CONSULTA_REDACTADA)
     if aviso_resumen:
         sobre.advertir(aviso_resumen)
     if limite < pedido:
@@ -288,18 +300,13 @@ async def agregar(dataset_id, agrupar_por, metricas="count(*) as total",
     await socrata.valida_campos(dataset_id, _campos_citados(agrupar_por, metricas))
 
     # «Agregar nunca pide permiso» vale porque agregar es preguntar por
-    # poblaciones. Agrupar por el número de documento no lo es: devuelve una
+    # poblaciones. Agrupar por el documento o por el nombre no lo es: devuelve una
     # fila por persona, con su conteo al lado. La regla se mantiene; lo que se
     # corrige es dar por agregada una consulta que identifica.
-    por_documento = (privacidad.es_dataset_personal(dataset_id)
-                     and any(privacidad.es_columna_documento(c) for c in claves))
-    if por_documento:
-        finalidad = privacidad.exige_finalidad(
-            finalidad,
-            que=f"Agrupar {dataset_id} por el número de documento",
-            alternativa="agrupar por cualquier otra columna: entidad, "
-                        "departamento, año o tipo de sanción",
-        )
+    seleccion = socrata.por_comas(f"{seleccion_grupos}, {metricas}")
+    finalidad = privacidad.exige_para_agregar(
+        dataset_id, finalidad, seleccion=seleccion, luego=luego, filtros=(donde, teniendo))
+    por_persona = finalidad is not None
 
     esq = await socrata.esquema(dataset_id)
     seleccionar = f"{seleccion_grupos}, {metricas}"
@@ -335,18 +342,25 @@ async def agregar(dataset_id, agrupar_por, metricas="count(*) as total",
         for fila, dibujo in zip(filas, dibujos):
             fila["gráfica"] = dibujo
 
-    if por_documento:
-        filas = privacidad.redacta_filas(filas)
+    consulta = r["consulta"]
+    if por_persona:
+        filas = privacidad.redacta_filas(
+            filas, columnas=privacidad.salidas_con_documento(
+                seleccion, socrata.por_comas(luego)))
+        consulta = privacidad.redacta_consulta(
+            consulta, *privacidad.documentos_de_personas(donde))
 
-    sobre = Sobre(datos=filas, orden=orden, offset=offset, consulta=r["consulta"],
+    sobre = Sobre(datos=filas, orden=orden, offset=offset, consulta=consulta,
                   fuente=_fuente_de(esq, dataset_id))
-    if por_documento:
+    if por_persona:
         privacidad.avisa(sobre, finalidad=finalidad)
         sobre.advertir(
-            "Agrupar por documento devuelve una fila por persona, así que los "
-            "números van enmascarados. Para el NIT completo de una sociedad, "
-            "co_empresas_buscar: ese sí es un dato mercantil público."
+            "Agrupar por documento o por nombre devuelve una fila por persona, así "
+            "que los números van enmascarados. Para el NIT completo de una "
+            "sociedad, co_empresas_buscar: ese sí es un dato mercantil público."
         )
+        if privacidad.documentos_de_personas(donde):
+            sobre.advertir(privacidad.AVISO_CONSULTA_REDACTADA)
     # `contable=not luego`: contar las filas de una 2.ª etapa exigiría una 3.ª.
     await agregacion.anota_total(sobre, r["filas"], limite, dataset_id=dataset_id,
                                  seleccionar=seleccionar, agrupar=grupos,
@@ -473,8 +487,7 @@ def grupos_soql(agrupar_por: str) -> tuple[str, str, set[str]]:
     """
     import re
     selecciones, grupos, claves = [], [], set()
-    partes = [p.strip() for p in str(agrupar_por or "").split(",") if p.strip()]
-    for i, parte in enumerate(partes):
+    for i, parte in enumerate(socrata.por_comas(agrupar_por)):
         declarado = re.match(r"^(.+?)\s+as\s+([A-Za-z_][A-Za-z0-9_]*)$", parte, re.I)
         if declarado:
             expresion, alias = declarado.group(1).strip(), declarado.group(2)

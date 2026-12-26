@@ -21,6 +21,7 @@ from . import agregacion
 from . import periodos
 from ..adapters import socrata
 from ..core import format as fmt
+from ..core import privacidad
 from ..core.envelope import Fuente, Sobre
 from ..core.errors import ErrorValidacion
 
@@ -69,6 +70,8 @@ async def serie(dataset_id: str, campo_fecha: str, metrica: str = "count(*) as c
             f"periodo debe ser uno de: {', '.join(PERIODOS)}.",
             "Con 'dia' acota el rango o saldrán miles de filas.",
         )
+    privacidad.exige_para_agregar(dataset_id, seleccion=socrata.por_comas(metrica),
+                                  filtros=(donde,))
     info = await _columna(dataset_id, campo_fecha)
     tipo = (info["col"]["tipo"] or "").lower()
     if "calendar" not in tipo:
@@ -171,7 +174,12 @@ def _avisa_periodo_incompleto(sobre: Sobre, filas: list, corte: str, periodo: st
 
 # --------------------------------------------------------------- perfilar --
 async def perfilar(dataset_id: str, campo: str, donde: str | None = None):
-    """Retrato de una columna: nulos, rango, reparto por magnitud y concentración."""
+    """Retrato de una columna: nulos, rango, reparto por magnitud y concentración.
+
+    El de una columna de nombres o de cédulas sería una lista de personas: enseña
+    los diez valores más repetidos, o los diez mayores.
+    """
+    privacidad.exige_para_agregar(dataset_id, seleccion=(campo,), filtros=(donde,))
     info = await _columna(dataset_id, campo)
     col = info["col"]
     tipo = (col["tipo"] or "").lower()
