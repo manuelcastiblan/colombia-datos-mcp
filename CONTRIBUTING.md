@@ -122,3 +122,17 @@ pytest -m contrato
 
 Y si añadiste una suposición nueva sobre la fuente, añade la prueba de contrato
 que la vigile.
+
+## Publicar una versión
+
+1. Sube `__version__` en `src/colombia_datos_mcp/__init__.py` y pasa lo de «Sin
+   publicar» del CHANGELOG a su número y su fecha.
+2. Crea la *release* en GitHub con la etiqueta `vX.Y.Z`. El flujo `publicar.yml`
+   comprueba que la etiqueta y el paquete dicen lo mismo, corre las pruebas,
+   construye y sube a PyPI.
+
+La primera vez hay que decirle a PyPI que confíe en este repositorio, y eso solo
+puede hacerlo quien tenga la cuenta: en *Publishing → Add a new pending
+publisher*, con el proyecto `colombia-datos-mcp`, el propietario
+`manuelcastiblan`, el repositorio `colombia-datos-mcp`, el flujo `publicar.yml` y
+el entorno `pypi`. No hay que crear ni guardar ningún token.

@@ -4,7 +4,67 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
-Nada todavía.
+### Buscar por nombre: por el índice, por palabras completas, y explicando el cero
+
+Buscar a una persona o a una entidad recorría la tabla entera plegando siete
+acentos con siete `replace()` anidados. Tardaba entre 20 y 70 segundos, a veces
+no volvía, y fallaba por los dos lados:
+
+- **De menos.** Se quedaban fuera las tildes graves, que en los nombres de SECOP
+  abundan —«ANDRÈS», «GÒMEZ», «PINZÒN»—: 147 nombres en una sola semana de enero.
+  La fuente tiene `unaccent()`, que las pliega todas, y ahora se usa esa.
+- **De más.** Buscaba fragmentos, y «Ana Gómez» traía a todas las Adri**ana** Gómez.
+  Ahora casan las palabras completas, en cualquier orden.
+
+Ahora se entra por el índice de texto de la fuente y el resto se comprueba en el
+servidor. Contrastado con los 14.009 contratos firmados el 21 de enero de 2026,
+traídos sin filtrar: en trece búsquedas sobre 13.901 proveedores y 1.221
+entidades no faltó ni sobró ningún nombre. Buscar un apellido entre las sociedades
+del RUES pasa de 26,6 segundos a menos de cinco.
+
+**Un cero ahora es firme y se explica.** «alcaldia de medellin» tardaba más de un
+minuto en no decir nada; ahora responde en cinco segundos que en SECOP no existe
+con ese nombre, y enseña los que se le parecen, con su NIT.
+
+### `hasta` dejaba fuera el último día
+
+`fecha_de_firma` trae la hora, así que `fecha <= '2026-01-21'` se paraba en la
+medianoche y perdía los **14.009 contratos firmados ese día**. Pasaba en las
+búsquedas, en los agregados y en las series de SECOP. **Cualquier cifra sacada
+antes con `hasta` se quedó corta en su último día.**
+
+### Un rojo del contrato vuelve a significar algo
+
+La suite que vigila las fuentes corría a diario con `continue-on-error`: salía en
+verde pasara lo que pasara. En dos meses hubo diez noches con un cambio de
+verdad dentro que nadie vio. Ahora lo que no contesta se aparta como «no
+verificable», con su motivo, y lo que cambia pone el job en rojo. Si deja de
+contestar más de la cuarta parte, también.
+
+El cambio que estaba escondido: el Ministerio de Defensa unificó la unidad de la
+incautación de cocaína, que ya no mezcla `KILOGRAMO` y `kILOGRAMO`.
+
+### Retirado: las sanciones a contadores
+
+La Junta Central de Contadores cerró su registro (`fs36-azrv`): exige iniciar
+sesión y ha salido del catálogo. Se va de `co_integridad_screening` y de
+`co_dossier_documento`, que lo dicen, y queda en `RETIRADOS` con una prueba que
+avisará si reabre. El registro baja a **137 datasets**.
+
+### También
+
+- **Un 403 ya no culpa siempre al token.** Con `SOCRATA_APP_TOKEN` puesto, un
+  dataset cerrado por su entidad decía «el token es inválido» y mandaba a
+  quitarlo, que no arreglaba nada.
+- **Un plazo agotado se reintenta una vez, no tres.** Con los 90 segundos de
+  Socrata eran seis minutos esperando el mismo error.
+- **El autolímite ya no depende del event loop.** Llevaba un `asyncio.Lock`, que
+  se ata al primero en que hay cola: en el siguiente, siete de cada ocho
+  peticiones simultáneas morían con un `RuntimeError`. No afecta al servidor en
+  marcha, que solo tiene uno, pero sí a quien use el paquete desde un script.
+- **Preparado para PyPI**: metadatos, comprobación del paquete y un flujo que
+  publica al crear una *release*, sin claves guardadas. Falta dar de alta el
+  proyecto en PyPI, que solo puede hacerlo quien tenga la cuenta.
 
 ## [0.19.0] — 2026-11-20
 
