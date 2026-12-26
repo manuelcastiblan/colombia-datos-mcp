@@ -250,6 +250,93 @@ async def test_no_se_espera_despues_del_ultimo_intento(monkeypatch):
     assert len([e for e in esperas if e]) <= 2
 
 
+def test_el_autolimite_sirve_en_mas_de_un_event_loop():
+    """La cubeta vive lo que el proceso; el loop, no. Con un `asyncio.Lock` dentro,
+    la segunda tanda perdía siete de cada ocho peticiones."""
+    import asyncio
+
+    from colombia_datos_mcp.core.http import _Cubeta
+
+    cubeta = _Cubeta(tasa=200)
+
+    async def tanda():
+        await asyncio.gather(*(cubeta.esperar() for _ in range(210)))
+
+    for _ in range(2):
+        asyncio.run(tanda())
+
+
+async def test_el_autolimite_reparte_turnos_y_recupera_los_que_no_se_usan(monkeypatch):
+    import asyncio
+
+    from colombia_datos_mcp.core import http as mod
+
+    reloj, esperas = [100.0], []
+
+    async def falso_sleep(s):
+        esperas.append(round(s, 3))
+        if s > 1:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(mod.time, "monotonic", lambda: reloj[0])
+    monkeypatch.setattr(mod.asyncio, "sleep", falso_sleep)
+    cubeta = mod._Cubeta(tasa=5)
+    for _ in range(10):
+        await cubeta.esperar()
+    # Cinco de golpe y después una cada 0,2 s.
+    assert esperas == [0.2, 0.4, 0.6, 0.8, 1.0]
+    # Una búsqueda cancelada no le deja la cola a la siguiente.
+    for _ in range(3):
+        with pytest.raises(asyncio.CancelledError):
+            await cubeta.esperar()
+    assert esperas[-3:] == [1.2, 1.2, 1.2]
+    reloj[0] += 60                       # un rato sin usarla: vuelve a estar llena
+    await cubeta.esperar()
+    assert len(esperas) == 8
+
+
+async def test_un_plazo_agotado_se_reintenta_una_sola_vez(monkeypatch):
+    """Con los 90 s de Socrata, cuatro intentos eran seis minutos esperando el
+    mismo error: lo que agota el plazo es la consulta, no un corte de red."""
+    import httpx
+
+    from colombia_datos_mcp.core import http as mod
+    from colombia_datos_mcp.core.errors import ErrorTimeout
+
+    monkeypatch.setattr(mod.asyncio, "sleep", lambda s: _async(None))
+    monkeypatch.setattr(mod, "MAX_REINTENTOS", 4)
+    intentos = []
+
+    class ClienteLento:
+        is_closed = False
+
+        async def get(self, url, params=None, headers=None):
+            intentos.append(url)
+            raise httpx.ReadTimeout("agotado")
+
+    cliente = mod.ClienteHTTP()
+    monkeypatch.setattr(cliente, "_asegura_cliente", lambda: _async(ClienteLento()))
+    with pytest.raises(ErrorTimeout):
+        await cliente.get_json("https://ejemplo.co/x")
+    assert len(intentos) == 2
+
+
+@pytest.mark.parametrize("mensaje, clase", [
+    ("Invalid app_token specified", "ErrorConfig"),
+    # Con el token bien puesto: lo cerrado es el dataset, y quitar el token no
+    # serviría de nada.
+    ("You must be logged in to access this resource", "ErrorNoEncontrado"),
+])
+def test_un_403_no_siempre_es_culpa_del_token(monkeypatch, mensaje, clase):
+    import httpx
+
+    from colombia_datos_mcp.core.http import ClienteHTTP
+
+    monkeypatch.setenv("SOCRATA_APP_TOKEN", "valor-de-prueba")
+    r = httpx.Response(403, json={"error": True, "message": mensaje})
+    assert type(ClienteHTTP()._error_de(r, "www.datos.gov.co")).__name__ == clase
+
+
 async def _async(valor):
     return valor
 
