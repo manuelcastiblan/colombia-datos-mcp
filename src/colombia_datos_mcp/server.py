@@ -50,9 +50,11 @@ CÓMO TRABAJAR AQUÍ
    ("05", "08"). Tratarlos como enteros rompe todos los joins.
 9. Los montos son nominales y sin deflactar. No compares valores entre años
    distintos sin advertirlo.
-10. Escribe los nombres como quieras, con tilde o sin ella: el servidor los
-   resuelve contra los valores reales de la fuente. Si un término no existe
-   allí, te lo dice explícitamente en vez de devolver una tabla vacía.
+10. Escribe los nombres con tilde o sin ella y en cualquier orden. Se exigen
+   TODAS las palabras, enteras: si da cero, lee los nombres parecidos que
+   propone la respuesta o quita palabras antes de decir que no hay contratos.
+   Y un nombre suele ser de varias personas o entidades: la respuesta las
+   enumera, así que di a quién corresponde la cifra.
 11. Para una empresa, empieza por co_dossier_documento: cruza RUES, SECOP,
    Supersociedades y cuatro fuentes de sanciones en una llamada, y enumera lo
    que miró. Después baja al detalle con la herramienta de la fuente concreta.
@@ -265,7 +267,11 @@ async def co_secop_buscar_contratos(entidad: str = "", nit_entidad: str = "",
                                     valor_max: float = 0,
                                     detalle: str = "resumen", limite: int = 20,
                                     offset: int = 0, formato: str = "tabla") -> ToolResult:
-    """Busca contratos en SECOP II. Fechas en formato YYYY-MM-DD.
+    """Busca contratos en SECOP II. Fechas en formato YYYY-MM-DD, incluidas.
+
+    `entidad` y `proveedor` exigen todas las palabras del nombre, enteras y en
+    cualquier orden; la respuesta enumera los nombres que casaron. Si da cero,
+    prueba con menos palabras o con uno de los nombres que propone.
 
     `valor_max` acota por arriba. Sirve para dejar fuera los ~3.450 contratos
     con valores imposibles por error de digitación, que arrastran cualquier suma.
@@ -287,7 +293,8 @@ async def co_secop_buscar_procesos(entidad: str = "", nit_entidad: str = "",
                                    desde: str = "", hasta: str = "",
                                    detalle: str = "resumen", limite: int = 20,
                                    offset: int = 0, formato: str = "tabla") -> ToolResult:
-    """Busca procesos de contratación en SECOP II (adjudicados o no)."""
+    """Busca procesos de contratación en SECOP II (adjudicados o no). `entidad`
+    funciona como en co_secop_buscar_contratos."""
     return await _ejecuta(secop.buscar_procesos(
         entidad=entidad or None, nit_entidad=nit_entidad or None,
         departamento=departamento or None, modalidad=modalidad or None,
@@ -311,7 +318,8 @@ async def co_secop_perfil_proveedor(documento: str, limite: int = 20) -> ToolRes
 @mcp.tool(annotations=SOLO_LECTURA)
 async def co_secop_resolver_entidad(nombre: str, limite: int = 10) -> ToolResult:
     """Traduce un nombre coloquial de entidad a su nombre canónico y NIT.
-    Úsala antes de buscar por nombre: evita falsos negativos."""
+    Úsala antes de buscar por nombre: evita falsos negativos. Si ninguna lleva
+    todas las palabras, propone las que llevan la más distintiva."""
     return await _ejecuta(secop.resolver_entidad(nombre, limite=limite))
 
 
@@ -460,7 +468,8 @@ async def co_empresas_buscar(nombre: str = "", documento: str = "",
                              offset: int = 0, detalle: str = "resumen",
                              formato: str = "tabla",
                              finalidad: str = "") -> ToolResult:
-    """Busca en el RUES por razón social o por documento (9,4 M de matrículas).
+    """Busca en el RUES por razón social —todas sus palabras, enteras— o por
+    documento (9,4 M de matrículas).
 
     Una fila es una MATRÍCULA, no una empresa: 5.091.481 están canceladas, así
     que filtra `estado="ACTIVA"` si lo que quieres son empresas vivas.

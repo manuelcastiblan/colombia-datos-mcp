@@ -60,7 +60,7 @@ def _filas_de_contratos(params):
         return [{"total": "3"}]
     if "$group" in params or "nombre_entidad," in seleccionar:
         return [{"nombre_entidad": "INSTITUTO NACIONAL DE VIAS", "nit_entidad": "800215807",
-                 "total": "3", "valor": "37500000", "contratos": "3"}]
+                 "total": "3", "valor": "37500000", "contratos": "3", "n": "3"}]
     return CONTRATOS
 
 
@@ -153,21 +153,53 @@ async def test_termino_categorico_inexistente_no_consulta_y_lo_dice(monkeypatch)
     assert not [p for _, p in red.llamadas if "$where" in p]
 
 
-async def test_entidad_es_texto_libre_y_tolera_la_tilde(monkeypatch):
-    red = _instala(monkeypatch, {"/resource/jbjy-vk9h.json": _filas_de_contratos})
-    await secop.buscar_contratos(entidad="gobernacion")
-    donde = [p["$where"] for _, p in red.llamadas if "$where" in p][0]
-    # El dominio es abierto: no se puede enumerar, así que el plegado de los
-    # acentos se hace en el servidor sobre la columna.
-    assert "replace(" in donde and "'Ó', 'O'" in donde
-    assert donde.endswith("like '%GOBERNACION%'")
+def _nombres(*nombres, campo="nombre_entidad", **mas):
+    """Una fuente que solo tiene estos nombres, uno o más contratos cada uno."""
+    def responde(params):
+        if "$group" in params:
+            return [{campo: n, "n": str(i + 1), "mayor": "1000", **mas}
+                    for i, n in enumerate(nombres)]
+        return CONTRATOS
+    return responde
+
+
+async def test_la_entidad_se_resuelve_por_el_indice_y_se_pide_por_igualdad(monkeypatch):
+    red = _instala(monkeypatch, {"/resource/jbjy-vk9h.json": _nombres(
+        "GOBERNACIÓN DE BOLÍVAR//", "ASOCIACION DE EXGOBERNACIONES")})
+    salida = await secop.buscar_contratos(entidad="gobernacion")
+    grupos = [p for _, p in red.llamadas if "$group" in p]
+    # El índice distingue tildes, así que se le pregunta por cada forma…
+    assert {"GOBERNACION", "GOBERNACIÓN"} <= {p["$q"] for p in grupos}
+    # …y la columna se pliega en el servidor, no solo el término.
+    assert all("unaccent(upper(nombre_entidad))" in p["$where"] for p in grupos)
+    # La página se pide con el literal exacto de la fuente, y sin el nombre que
+    # solo lo llevaba dentro de otra palabra.
+    pagina = red.llamadas[-1][1]
+    assert pagina["$where"] == "nombre_entidad in ('GOBERNACIÓN DE BOLÍVAR//')"
+    assert "$q" not in pagina
+    assert "GOBERNACIÓN DE BOLÍVAR//" in salida["texto"]
 
 
 async def test_buscar_contratos_escapa_comillas(monkeypatch):
-    red = _instala(monkeypatch, {"/resource/jbjy-vk9h.json": _filas_de_contratos})
+    red = _instala(monkeypatch, {
+        "/resource/jbjy-vk9h.json": _nombres("FUNDACION O'BRIEN")})
     await secop.buscar_contratos(entidad="O'Brien")
-    donde = [p["$where"] for _, p in red.llamadas if "$where" in p][0]
-    assert "O''BRIEN" in donde  # comilla simple escapada, no inyectable
+    # Lo que escribe el usuario ya no llega a la consulta: solo sus palabras. La
+    # comilla que hay que escapar es la del nombre que devuelve la fuente.
+    assert red.llamadas[-1][1]["$where"] == "nombre_entidad in ('FUNDACION O''BRIEN')"
+    assert not any("O'B" in str(p.get("$where")) for _, p in red.llamadas[:-1])
+
+
+async def test_hasta_incluye_el_ultimo_dia(monkeypatch):
+    """La fuente guarda la hora: `<= '2026-01-21'` dejaba fuera los 14.009
+    contratos firmados ese día, y en un año entero el 31 de diciembre."""
+    red = _instala(monkeypatch, {"/resource/jbjy-vk9h.json": _filas_de_contratos})
+    await secop.buscar_contratos(desde="2026-01-21", hasta="2026-01-21")
+    await secop.agregar(desde="2026-01-21", hasta="2026-01-21")
+    donde = [p["$where"] for _, p in red.llamadas if "$where" in p]
+    assert donde and all("<= '2026-01-21T23:59:59.999'" in d for d in donde)
+    # Quien da la hora sabe lo que quiere.
+    assert socrata.hasta_el_final("2026-01-21T12:00:00") == "2026-01-21T12:00:00"
 
 
 async def test_buscar_contratos_limpia_el_nit(monkeypatch):
@@ -482,9 +514,9 @@ async def test_resolver_entidad_avisa_del_mismo_nit_por_duplicado(monkeypatch):
         "api/catalog/v1": CATALOGO,
         "/resource/jbjy-vk9h.json": lambda _p: [
             {"nombre_entidad": "BOGOTA D.C. - SECRETARIA DE SALUD",
-             "nit_entidad": "899999061", "total": "900"},
-            {"nombre_entidad": "(Secretaría Distrital de Integración Social)",
-             "nit_entidad": "8999990619", "total": "300"},
+             "nit_entidad": "899999061", "n": "900"},
+            {"nombre_entidad": "SECRETARÍA DISTRITAL DE SALUD DE BOGOTÁ",
+             "nit_entidad": "8999990619", "n": "300"},
         ],
     })
     salida = await secop.resolver_entidad("bogota")
@@ -573,9 +605,11 @@ async def test_un_alias_caduco_reintenta_con_lo_que_escribio_el_usuario(monkeypa
 
     def respuesta(params):
         donde = params.get("$where", "")
-        if "NOMBRE QUE YA NO EXISTE" in donde:
+        # Se reconoce por una palabra que solo está en el alias: el término se
+        # parte en palabras y el nombre entero nunca aparece seguido.
+        if "EXISTE" in donde:
             return []                      # el alias caducó
-        return [{"nombre_entidad": "INVIAS", "nit_entidad": "800215807", "total": "42"}]
+        return [{"nombre_entidad": "INVIAS", "nit_entidad": "800215807", "n": "42"}]
 
     _instala(monkeypatch, {"/resource/jbjy-vk9h.json": respuesta})
     salida = await secop.resolver_entidad("invias")
@@ -709,11 +743,9 @@ async def test_resolver_entidad_no_oculta_coincidencias_en_silencio(monkeypatch)
     """Ocultar filas aquí es lo más caro del servidor: es la herramienta de
     desambiguación, y creer que se vieron todas hace elegir mal el NIT y
     contaminar cada consulta posterior. Medido en vivo: 10 mostradas, 11 reales."""
-    def respuesta(params):
-        if "$query" in params:
-            return [{"grupos": "11"}]
+    def respuesta(_params):
         return [{"nombre_entidad": f"MUNICIPIO DE SANTA {i}",
-                 "nit_entidad": f"8000{i}", "total": "10"} for i in range(10)]
+                 "nit_entidad": f"8000{i}", "n": "10"} for i in range(11)]
 
     _instala(monkeypatch, {"api/catalog/v1": CATALOGO,
                            "/resource/jbjy-vk9h.json": respuesta})

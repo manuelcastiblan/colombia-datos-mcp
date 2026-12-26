@@ -33,6 +33,7 @@ async def anota_total(
     teniendo: str | None = None,
     contable: bool = True,
     offset: int = 0,
+    busca: str | None = None,
 ) -> None:
     """Pone en el sobre cuántos grupos hay **de verdad**.
 
@@ -56,7 +57,8 @@ async def anota_total(
         return                       # cabía entero: exacto y sin una petición más
     if contable:
         contados = await socrata.contar_grupos(dataset_id, seleccionar, agrupar,
-                                               donde=donde, teniendo=teniendo)
+                                               donde=donde, teniendo=teniendo,
+                                               busca=busca)
         if contados is not None:
             sobre.total = Total.contado(contados)
             return

@@ -26,9 +26,9 @@ instalación editable.
 Cómo confirmarlo sin adivinar:
 
 1. Mira la `Consulta reproducible` del sobre. Es el mejor delator, porque
-   muestra el SoQL que el proceso generó de verdad. Si esperabas un
-   `replace(replace(...))` y ves un `upper(campo) like '%…%'` plano, el proceso
-   es anterior al arreglo del plegado de acentos.
+   muestra el SoQL que el proceso generó de verdad. Si buscas un nombre y ves
+   `replace(replace(...))` en vez de `unaccent(...)`, el proceso es anterior a la
+   búsqueda por índice.
 2. Compara la hora de arranque del proceso con la de tu commit. `Get-Process`
    no sirve aquí: el ejecutable es `python.exe` y el nombre del servidor solo
    aparece en la línea de comandos, así que hay que preguntar por ella.
@@ -132,13 +132,15 @@ intentan hasta 4 veces; un plazo agotado, dos. Lo que expira casi siempre son
 | Operación | Tiempo |
 |---|---|
 | `in ('Atlántico')` — igualdad sobre valor canónico | ~1,7 s |
+| Un nombre por el índice de texto, en todas sus formas | 1-5 s |
 | `distinct <columna>` | ~7 s |
-| `replace()` anidado + `like` — texto libre | ~20 s |
+| `unaccent()` + `like` — recorre la tabla | ~20 s, y hasta 70 |
 | OR de varios `like` | >240 s, expira |
 
 De ahí la regla de diseño: los campos de dominio cerrado se resuelven a
-igualdad, y el plegado de acentos del texto libre se hace con `replace()`, no con
-un OR de patrones.
+igualdad, los nombres entran por el índice, y la tabla solo se recorre cuando el
+índice no sirve. Los plazos de cada paso se cambian con `CO_TIMEOUT_DOMINIO`,
+`CO_TIMEOUT_INDICE` y `CO_TIMEOUT_TEXTO`.
 
 Si algo expira: añade un filtro de fecha o de territorio, o cuenta primero.
 

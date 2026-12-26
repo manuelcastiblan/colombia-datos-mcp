@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import re
 
-from . import agregacion
+from . import agregacion, nombres
 from ..adapters import socrata
 from ..core import format as fmt
 from ..core import nit as nits
@@ -19,17 +19,6 @@ _FUENTE_CCE = "Agencia Nacional de Contratación Pública - Colombia Compra Efic
 
 def _fuente(ds: reg.Dataset) -> Fuente:
     return Fuente(id=ds.id, nombre=ds.nombre, licencia="CC BY-SA 4.0", atribucion=_FUENTE_CCE)
-
-
-def _filtro_texto(campo: str, valor: str) -> str:
-    """Filtro para campos de TEXTO LIBRE (nombres de entidad o proveedor).
-
-    Antes plegaba los acentos del término y comparaba con `like`, dando por
-    hecho que la fuente los traía destruidos. Eso solo es cierto en los campos
-    descriptivos; `nombre_entidad` es "GOBERNACIÓN DE BOLÍVAR//", así que el
-    filtro plegado devolvía cero. Ver `core.texto`.
-    """
-    return socrata.filtro_texto_libre(campo, valor)
 
 
 def _solo_digitos(valor: str) -> str:
@@ -112,7 +101,11 @@ CATEGORICOS = ("departamento", "modalidad")
 
 
 async def _construye_where(ds: reg.Dataset, **filtros):
-    """Construye el `$where`.
+    """Construye el `$where` de todo lo que no sea un nombre.
+
+    La entidad y el proveedor van aparte (`_nombres_pedidos`): se resuelven
+    contra los nombres de la fuente, y para eso hace falta tener ya los demás
+    filtros, que son los que hacen que el recuento sea el que se pidió.
 
     Devuelve `(donde, avisos, imposible)`. `imposible` es True cuando un
     término categórico no corresponde a ningún valor real de la fuente: en ese
@@ -150,15 +143,11 @@ async def _construye_where(ds: reg.Dataset, **filtros):
             )
         partes.append(filtro)
 
-    if filtros.get("entidad") and c.get("entidad"):
-        partes.append(_filtro_texto(c["entidad"], filtros["entidad"]))
     if filtros.get("nit_entidad") and c.get("nit_entidad"):
         filtro, aviso = _filtro_nit(c["nit_entidad"], filtros["nit_entidad"])
         partes.append(filtro)
         if aviso:
             avisos.append(aviso)
-    if filtros.get("proveedor") and c.get("proveedor"):
-        partes.append(_filtro_texto(c["proveedor"], filtros["proveedor"]))
     if filtros.get("documento_proveedor") and c.get("doc_proveedor"):
         # Las cédulas no se expanden: `equivalentes` solo toca los números que
         # empiezan por 8 o 9, que son los NIT de entidades y empresas.
@@ -169,7 +158,7 @@ async def _construye_where(ds: reg.Dataset, **filtros):
     if filtros.get("desde") and c.get("fecha"):
         partes.append(f"{c['fecha']} >= '{socrata.escapa(filtros['desde'])}'")
     if filtros.get("hasta") and c.get("fecha"):
-        partes.append(f"{c['fecha']} <= '{socrata.escapa(filtros['hasta'])}'")
+        partes.append(f"{c['fecha']} <= '{socrata.hasta_el_final(filtros['hasta'])}'")
     if filtros.get("valor_min") and c.get("valor"):
         partes.append(f"{c['valor']} >= {_numero(filtros['valor_min'], 'valor_min')}")
     if filtros.get("valor_max") and c.get("valor"):
@@ -178,42 +167,96 @@ async def _construye_where(ds: reg.Dataset, **filtros):
     return (" AND ".join(partes) if partes else None), avisos, False
 
 
+def _nombres_pedidos(ds: reg.Dataset, filtros: dict) -> dict[str, str]:
+    """Los filtros por nombre que haya pedido el usuario: `{clase: término}`."""
+    return {k: str(filtros[k]) for k in ("entidad", "proveedor")
+            if filtros.get(k) and ds.campos_clave.get(k)}
+
+
 async def _buscar(clave: str, detalle="resumen", limite=20, offset=0,
                   formato="tabla", **filtros):
     ds = reg.SECOP[clave]
     nivel = Detalle(detalle)
+    tope, offset = min(int(limite), 100), int(offset or 0)
+    valor = ds.campos_clave.get("valor")
     donde, avisos, imposible = await _construye_where(ds, **filtros)
+
+    hallados, pedidos = None, _nombres_pedidos(ds, filtros)
+    if pedidos and not imposible:
+        # Ordenados por el mayor valor de cada nombre, para que la página de
+        # más valor salga de los primeros sin listar los demás.
+        hallados = await socrata.busca_nombres(
+            ds.id, {ds.campos_clave[k]: t for k, t in pedidos.items()}, donde=donde,
+            medida=f"max({valor}) as mayor" if valor else None,
+            ordenar="mayor DESC" if valor else "n DESC")
+        if hallados.grupos:
+            avisos = [nombres.avisa(hallados, ds.campos_clave[k], t, k)
+                      for k, t in pedidos.items()] + avisos
+        else:
+            avisos.append(nombres.explica_cero(hallados, pedidos))
+            imposible = True
 
     if imposible:
         # El término no existe en la fuente: cero es la respuesta correcta, y
         # se dice por qué en vez de gastar una consulta que devolvería cero.
-        sobre = Sobre(datos=[], total=Total.completo(0), detalle=nivel, fuente=_fuente(ds))
+        sobre = Sobre(datos=[], total=Total.completo(0), detalle=nivel, fuente=_fuente(ds),
+                      consulta=" · ".join(hallados.consultas) if hallados else None)
         for a in avisos:
             sobre.advertir(a)
         return sobre.render(lambda _f: "_Sin coincidencias._")
 
-    total = await socrata.contar(ds.id, donde=donde)
+    if hallados and hallados.lleno:
+        total = Total.desconocido()
+        avisos.append(
+            f"Total desconocido: son más de {fmt.numero(socrata.TOPE_NOMBRES)} nombres "
+            "distintos. El término es demasiado genérico para contar con él; afínalo.")
+    elif hallados:
+        total = Total.contado(hallados.total)
+    else:
+        total = None
+
     if nivel is Detalle.CONTEO:
-        sobre = Sobre(datos=[], total=Total.contado(total), detalle=nivel, fuente=_fuente(ds),
-                      consulta=socrata.url_reproducible(
-                          f"{socrata.BASE_DATOS}/resource/{ds.id}.json",
-                          {"$select": "count(*)", "$where": donde}))
+        if hallados:
+            consulta = " · ".join(hallados.consultas)
+        else:
+            total = Total.contado(await socrata.contar(ds.id, donde=donde))
+            consulta = socrata.url_reproducible(
+                f"{socrata.BASE_DATOS}/resource/{ds.id}.json",
+                {"$select": "count(*)", "$where": donde})
+        # Sin filas que mostrar, «0 fila(s) de 1397» y «siguiente página» sobran.
+        sobre = Sobre(datos=[], total=total, detalle=nivel, fuente=_fuente(ds),
+                      consulta=consulta, mostrar_conteo=False)
         for a in avisos:
             sobre.advertir(a)
-        return sobre.render(lambda _f: f"**{fmt.numero(total)}** {ds.unidad}(s) coinciden.")
+        cifra = (f"**{fmt.numero(total.valor)}** coincidencias" if total.consta else
+                 f"Más de **{fmt.numero(hallados.total)}** coincidencias")
+        return sobre.render(lambda _f: f"{cifra}. Cada una es {ds.unidad}.")
 
-    orden = f"{ds.campos_clave.get('valor')} DESC" if ds.campos_clave.get("valor") else ":id"
-    r = await socrata.consultar(ds.id, donde=donde, ordenar=orden,
-                                limite=min(int(limite), 100), offset=offset)
+    orden = f"{valor} DESC" if valor else ":id"
+    if hallados:
+        sel = hallados.seleccion(primeros=offset + tope if valor else None)
+        if not sel.exacta:
+            raise ErrorValidacion(
+                f"El término corresponde a {fmt.numero(len(hallados.grupos))} nombres "
+                f"distintos y no se puede paginar hasta la fila {offset} sin arriesgarse "
+                "a repetir u omitir contratos.",
+                "Afina el nombre, acota por fechas o usa co_secop_agregar.")
+        r = await socrata.consultar(ds.id, donde=sel.donde, busca=sel.busca,
+                                    ordenar=orden, limite=tope, offset=offset)
+    else:
+        n, r = await asyncio.gather(
+            socrata.contar(ds.id, donde=donde),
+            socrata.consultar(ds.id, donde=donde, ordenar=orden, limite=tope, offset=offset))
+        total = Total.contado(n)
     columnas = list(ds.campos_resumen) if nivel is Detalle.RESUMEN else None
     filas = _proyecta(r["filas"], columnas, ds)
 
-    sobre = Sobre(datos=filas, total=Total.contado(total), offset=offset, orden=orden,
+    sobre = Sobre(datos=filas, total=total, offset=offset, orden=orden,
                   detalle=nivel, consulta=r["consulta"], fuente=_fuente(ds))
     for a in avisos:
         sobre.advertir(a)
     sobre.advertir(f"Unidad de análisis: {ds.unidad}. No sumes filas de datasets distintos.")
-    if not donde:
+    if not donde and not hallados:
         sobre.advertir("Sin filtros: estás viendo los registros de mayor valor del dataset completo.")
     return sobre.render(lambda f: fmt.tabla_markdown(f), formato=formato)
 
@@ -412,34 +455,42 @@ async def resolver_entidad(nombre: str, limite=10):
 
     contratos = reg.SECOP["contratos"]
     tope = min(int(limite), 30)
-    SELECT = "nombre_entidad, nit_entidad, count(*) as total"
-    AGRUPAR = "nombre_entidad, nit_entidad"
 
     async def _busca(t):
-        return await socrata.consultar(
-            contratos.id, seleccionar=SELECT, donde=_filtro_texto("nombre_entidad", t),
-            agrupar=AGRUPAR, ordenar="total DESC", limite=tope,
-        )
+        return await socrata.busca_nombres(
+            contratos.id, {"nombre_entidad": t}, ademas=("nit_entidad",))
 
     r = await _busca(termino)
     # La tabla de alias se cura a mano y caduca: si el alias no encuentra nada,
     # se reintenta con lo que escribió el usuario antes de decir que no existe.
     # Varias entidades se registran con su sigla y nada más.
-    alias_fallido = bool(alias) and not r["filas"]
+    alias_fallido = bool(alias) and not r.grupos
     if alias_fallido:
         r = await _busca(consulta)
+    todas = sorted(r.grupos.values(), key=lambda g: -g["n"])
+    mostradas = todas[:tope]
     filas = [
         {"nombre canónico": fmt.recorta(f.get("nombre_entidad"), 65),
          "NIT": f.get("nit_entidad"),
-         "contratos": fmt.numero(f.get("total"))}
-        for f in r["filas"]
+         "contratos": fmt.numero(f["n"])}
+        for f in mostradas
     ]
-    sobre = Sobre(datos=filas, orden="total DESC", consulta=r["consulta"],
-                  fuente=_fuente(contratos))
+    # Ocultar coincidencias aquí es lo más caro de todo el servidor: es la
+    # herramienta de desambiguación, y elegir el NIT equivocado creyendo que
+    # se vieron todos contamina cada consulta posterior.
+    sobre = Sobre(datos=filas, orden="contratos DESC", consulta=" · ".join(r.consultas) or None,
+                  fuente=_fuente(contratos), aviso_parcial=agregacion.AVISO_PARCIAL,
+                  total=Total.desconocido() if r.lleno else Total.contado(len(todas)))
+    if r.lleno:
+        sobre.advertir("Total de nombres desconocido: la fuente llenó el cupo. Afina el término.")
+    if todas and not r.por_palabra:
+        sobre.advertir(
+            f"Ninguna entidad lleva «{termino if not alias_fallido else consulta}» con esas "
+            "palabras completas: en estas, alguna es solo el comienzo de otra.")
     # Dos NIT que solo se diferencian en el dígito de verificación son la misma
     # entidad. Sin decirlo, quien elige uno de los dos se lleva la mitad de los
     # organismos creyendo que se lleva todos.
-    hallados = [f.get("nit_entidad") for f in r["filas"] if f.get("nit_entidad")]
+    hallados = [f.get("nit_entidad") for f in mostradas if f.get("nit_entidad")]
     parejas = {
         " y ".join(sorted({a, b}))
         for i, a in enumerate(hallados) for b in hallados[i + 1:]
@@ -451,13 +502,6 @@ async def resolver_entidad(nombre: str, limite=10):
             + ". Son una sola entidad; filtrar por uno deja fuera los organismos "
             "cargados con el otro."
         )
-    # Ocultar coincidencias aquí es lo más caro de todo el servidor: es la
-    # herramienta de desambiguación, y elegir el NIT equivocado creyendo que
-    # se vieron todos contamina cada consulta posterior.
-    await agregacion.anota_total(
-        sobre, r["filas"], tope, dataset_id=contratos.id, seleccionar=SELECT,
-        agrupar=AGRUPAR,
-        donde=_filtro_texto("nombre_entidad", consulta if alias_fallido else termino))
     if alias and not alias_fallido:
         sobre.advertir(f"«{consulta}» se resolvió por alias curado a «{alias}».")
     elif alias_fallido:
@@ -472,11 +516,13 @@ async def resolver_entidad(nombre: str, limite=10):
             f"«{reg.SOLO_EN_INTEGRADO[consulta.upper()]}»."
         )
     if not filas:
-        sobre.advertir(
-            "Sin coincidencias. Los nombres en SECOP no son los coloquiales "
-            "(RTVC se escribe 'RADIO TELEVISION NACIONAL DE COLOMBIA.', con punto final). "
-            "Prueba con una palabra distintiva del nombre largo."
-        )
+        sobre.advertir(nombres.explica_cero(
+            r, {"entidad": termino if not alias_fallido else consulta}))
+        if not r.parecidos:
+            sobre.advertir(
+                "Los nombres en SECOP no son los coloquiales (RTVC se escribe 'RADIO "
+                "TELEVISION NACIONAL DE COLOMBIA.', con punto final). Prueba con una "
+                "palabra distintiva del nombre largo.")
     else:
         sobre.advertir("Usa el NIT en las demás herramientas: es mucho más preciso que el nombre.")
     return sobre.render(lambda f: fmt.tabla_markdown(f))
@@ -509,8 +555,6 @@ async def agregar(agrupar_por="departamento", metrica="valor", donde_entidad=Non
     campo = campos[agrupar_por]
 
     partes, avisos = [], []
-    if donde_entidad:
-        partes.append(_filtro_texto("nombre_entidad", donde_entidad))
     if nit_entidad:
         filtro, aviso = _filtro_nit("nit_entidad", nit_entidad)
         partes.append(filtro)
@@ -545,8 +589,25 @@ async def agregar(agrupar_por="departamento", metrica="valor", donde_entidad=Non
     if desde:
         partes.append(f"fecha_de_firma >= '{socrata.escapa(desde)}'")
     if hasta:
-        partes.append(f"fecha_de_firma <= '{socrata.escapa(hasta)}'")
-    donde = " AND ".join(partes) if partes else None
+        partes.append(f"fecha_de_firma <= '{socrata.hasta_el_final(hasta)}'")
+    donde, busca = " AND ".join(partes) if partes else None, None
+    if donde_entidad:
+        hallados = await socrata.busca_nombres(
+            ds.id, {"nombre_entidad": donde_entidad}, donde=donde)
+        if not hallados.grupos:
+            sobre = Sobre(datos=[], total=Total.completo(0), fuente=_fuente(ds),
+                          consulta=" · ".join(hallados.consultas))
+            for a in [*avisos, nombres.explica_cero(hallados, {"entidad": donde_entidad})]:
+                sobre.advertir(a)
+            return sobre.render(lambda _f: "_Sin resultados para esa entidad._")
+        avisos = [nombres.avisa(hallados, "nombre_entidad", donde_entidad, "entidad"),
+                  *avisos]
+        donde, busca, exacta = hallados.seleccion()
+        if not exacta:
+            avisos.append(
+                f"Son demasiados nombres para pedirlos uno a uno, así que «{donde_entidad}» "
+                "se filtró como fragmento: puede entrar alguna entidad que solo lo "
+                "contenga dentro de otra palabra.")
 
     seleccionar = f"{campo}, count(*) as contratos, sum(valor_del_contrato) as valor"
     # SECOP contiene valores imposibles por error de digitación —contratos de
@@ -557,12 +618,12 @@ async def agregar(agrupar_por="departamento", metrica="valor", donde_entidad=Non
     orden = "valor DESC" if metrica == "valor" else "contratos DESC"
     tope = min(int(limite), 50)
     r, absurdos, global_ = await asyncio.gather(
-        socrata.consultar(ds.id, seleccionar=seleccionar, donde=donde,
+        socrata.consultar(ds.id, seleccionar=seleccionar, donde=donde, busca=busca,
                           agrupar=campo, ordenar=orden, limite=tope),
         socrata.consultar(ds.id, seleccionar="count(*) as n, sum(valor_del_contrato) as v",
-                          donde=donde_absurdos, limite=1),
+                          donde=donde_absurdos, busca=busca, limite=1),
         socrata.consultar(ds.id, seleccionar="sum(valor_del_contrato) as v",
-                          donde=donde, limite=1),
+                          donde=donde, busca=busca, limite=1),
     )
     filas = [
         {agrupar_por: fmt.recorta(f.get(campo), 55),
@@ -579,7 +640,8 @@ async def agregar(agrupar_por="departamento", metrica="valor", donde_entidad=Non
     for a in avisos:
         sobre.advertir(a)
     await agregacion.anota_total(sobre, r["filas"], tope, dataset_id=ds.id,
-                                 seleccionar=seleccionar, agrupar=campo, donde=donde)
+                                 seleccionar=seleccionar, agrupar=campo, donde=donde,
+                                 busca=busca)
     _advierte_absurdos(sobre, absurdos, global_)
     sobre.advertir("Montos nominales sin deflactar: no compares valores entre años distintos sin ajustar.")
     if not donde:

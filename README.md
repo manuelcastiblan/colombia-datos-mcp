@@ -68,6 +68,8 @@ Todas son opcionales y tienen valores conservadores.
 | `CO_PRESUPUESTO_TOKENS` | `6000` | Tamaño máximo de respuesta, **pie incluido**: la procedencia, la URL reproducible y las advertencias cuentan. |
 | `CO_TIMEOUT_CONTEO` | `25` (s) | Plazo del conteo de grupos. Si lo agota, el total sale «desconocido» y la respuesta llega igual con sus datos. |
 | `CO_TIMEOUT_DOMINIO` | `20` (s) | Plazo para enumerar los valores de una columna categórica. Si lo agota, el filtro degrada a comparación de texto y el sobre lo dice. |
+| `CO_TIMEOUT_INDICE` | `40` (s) | Plazo para que el índice de texto responda a todas las formas de un nombre. Si lo agota, se recorre la tabla. |
+| `CO_TIMEOUT_TEXTO` | `60` (s) | Plazo de ese recorrido. Si lo agota hay un error y no un cero: no se sabe si el nombre existe. |
 | `CO_TTL_DATOS` | `900` (15 min) | TTL de la caché en memoria. |
 | `CO_TTL_METADATOS` | `86400` (24 h) | TTL de esquemas y dominios categóricos, en disco. |
 | `CO_CACHE_DIR` | `~/.cache/colombia-datos-mcp` | Dónde vive la caché L2. |
@@ -657,13 +659,13 @@ homicidio es el indicador menos sensible a eso. Va advertido en cada respuesta.
 Es la pieza menos obvia del servidor, y nació de un defecto medido.
 
 Las columnas **categóricas de la fuente conservan los acentos** —`departamento`
-es `Atlántico`, `nom_mpio` es `MEDELLÍN`—, y SoQL no tiene `unaccent()`: su
-`like` distingue acentos. La estrategia se elige por la cardinalidad del campo:
+es `Atlántico`, `nom_mpio` es `MEDELLÍN`— y el `like` de SoQL los distingue. La
+estrategia se elige por la cardinalidad del campo:
 
 | Caso | Estrategia | Por qué |
 |---|---|---|
 | Dominio enumerable (`departamento`, `modalidad`, municipios) | Se traen los valores canónicos (cacheados 24 h), se resuelve el término en Python y se filtra con `in ('Atlántico')` | Exacto, y compara por igualdad: 1,7 s frente a 7-20 s |
-| Texto libre (`nombre_entidad`, `proveedor_adjudicado`) | El plegado se hace **en el servidor**, con `replace()` anidado sobre la columna | No hay lista que enumerar; exacto y de coste constante en la longitud del término |
+| Nombres (de entidad, de proveedor, razón social) | Se entra por el **índice de texto** de la fuente, preguntando por cada forma de escribir la palabra menos frecuente —`MUNOZ`, `MUÑOZ`…—, y las demás palabras se comprueban aquí sobre los nombres que vuelven | El índice responde en 1-5 s donde recorrer la tabla tardaba de 20 a 70, pero distingue tildes y no dice en qué columna encontró la palabra. Contrastado con los 14.009 contratos firmados en un día: en trece búsquedas no faltó ni sobró un nombre |
 
 ```mermaid
 flowchart TD
@@ -675,8 +677,11 @@ flowchart TD
     casa -->|sí| igualdad["departamento in 'Atlántico'<br/>igualdad exacta · 1,7 s"]
     casa -->|no| honesto["Cero honesto: te dice que el término<br/>no existe y NO gasta la consulta"]
 
-    tipo -->|"no · nombre de entidad,<br/>de proveedor"| servidor["Pliega la COLUMNA en el servidor<br/>con replace anidado"]
-    servidor --> subcadena["like sobre el texto ya plegado<br/>exacto · y lento: 70,9 s sobre<br/>los 5,88 M de contratos"]
+    tipo -->|"no · nombre de entidad,<br/>de proveedor"| indice["Pregunta al índice de la fuente por cada<br/>forma de UNA palabra: MUNOZ, MUÑOZ…"]
+    indice --> comprueba["Comprueba aquí que cada nombre<br/>lleve TODAS las palabras, enteras"]
+    comprueba --> hay{"¿queda algún<br/>nombre?"}
+    hay -->|sí| lista["proveedor in 'DIANA MUÑOZ', …<br/>y te dice a quién corresponde la cifra"]
+    hay -->|no| parecidos["Cero firme, con los nombres<br/>parecidos que sí existen"]
 ```
 
 La rama de la izquierda es la que faltaba antes: un término que no corresponde a
@@ -690,12 +695,20 @@ solo comodín por posición bajaba el ruido al 18 % pero perdía los nombres con
 tildes («ITAGÜÍ», «EL PEÑÓN»). Las tres mediciones están en
 `tests/test_texto.py`.
 
-En la práctica: **escribe los nombres con tilde o sin ella, da igual.**
+En la práctica: **escribe los nombres con tilde o sin ella y en el orden que
+quieras.** Lo que se exige es que estén todas las palabras, y enteras: «Mónica
+Buendía» encuentra a LUZ MONICA IGUARAN BUENDIA, y «Ana Gómez» no encuentra a
+ninguna Adri**ana** Gómez, que antes sí salían. Los conectores (`de`, `la`) no
+cuentan, y la forma jurídica da igual que la escribas `SAS`, `S.A.S.` o `S A S`.
 
-Lo que sí importa es el **orden de las palabras**: el filtro busca la cadena
-completa como subcadena. La fuente suele guardar a las personas como
-`APELLIDO1 APELLIDO2 NOMBRE1 NOMBRE2`, así que buscar el nombre en orden natural
-devuelve cero. Si un nombre de persona da cero, prueba solo con los apellidos.
+Dos cosas que la respuesta te dice y conviene leer:
+
+- **A quién corresponde la cifra.** Un nombre y un apellido corrientes fueron 39
+  contratos de once personas distintas. Van enumeradas, con los suyos cada una.
+- **Qué hay cuando no hay nada.** «Alcaldía de Medellín» da cero porque en SECOP
+  se llama DISTRITO ESPECIAL DE CIENCIA TECNOLOGIA E INNOVACION DE MEDELLIN: el
+  cero llega en unos segundos y con ese nombre al lado. Si un nombre de persona
+  da cero, prueba con menos palabras.
 
 ## Qué hace distinto
 
@@ -744,8 +757,12 @@ debajo, y porque cada punto costó una verificación contra la fuente viva.
   (`descripcion` trae `EJECUCIoN`); las columnas categóricas los conservan. Dar
   por buena la primera mitad y aplicarla a todo dejaba 392 de 1.122 municipios,
   12 de 33 departamentos y ~2,8 M de contratos inalcanzables por nombre.
-- **SoQL sí soporta `replace()` anidado.** Una prueba con `curl` sugería lo
-  contrario, pero era el shell corrompiendo el acento, no la API.
+- **SoQL sí tiene `unaccent()`.** Este repositorio afirmó lo contrario hasta la
+  0.19 y plegaba con siete `replace()` anidados, que se dejaban fuera la tilde
+  grave de quien teclea «GÒMEZ» o «PINZÒN»: 147 nombres en una sola semana.
+- **Las fechas de SECOP traen hora.** `fecha_de_firma <= '2026-01-21'` deja fuera
+  los 14.009 contratos firmados ese día. En las herramientas `hasta` incluye el
+  día entero; en un `donde` escrito a mano, pon `< '2026-01-22'`.
 - **Coordenadas:** en `xaxy-8nri` exactamente un registro de 8.161 —Medellín—
   trae separador de miles (`-75,581,775`), y `float(s.replace(",", "."))` **lanza
   `ValueError`** sobre él. `core/coords.py` aplica «la primera coma es el
@@ -844,8 +861,8 @@ ejecutando el código viejo indefinidamente, aunque la instalación sea editable
 las pruebas pasen.
 
 Para confirmarlo, mira la `Consulta reproducible` del sobre: muestra el SoQL que
-el proceso generó de verdad. Si esperabas un `replace(replace(...))` y ves un
-`upper(campo) like '%…%'` plano, el proceso es anterior al arreglo.
+el proceso generó de verdad. Si buscas un nombre y ves `replace(replace(...))`
+en vez de `unaccent(...)`, el proceso es anterior a la búsqueda por índice.
 
 La solución es reiniciar la sesión del cliente MCP. Más detalle y otros síntomas
 —incluido el `WinError 32` al reinstalar en Windows— en
@@ -871,8 +888,8 @@ string. Una fixture idealizada esconde el bug — el defecto de los acentos
 sobrevivió a 54 pruebas porque las fixtures tenían las tildes bien puestas.
 
 La suite de contrato comprueba los supuestos sobre los que está construido el
-código: que DIVIPOLA y SECOP siguen acentuando, que SoQL sigue aceptando
-`replace()` anidado, que los alias curados siguen resolviendo, que el registro
+código: que DIVIPOLA y SECOP siguen acentuando, que el índice de texto sigue
+distinguiendo tildes, que los alias curados siguen resolviendo, que el registro
 envenenado de Medellín sigue ahí, que los IDs no rotaron. Corre a diario en CI y
 **su fallo no es un bug del servidor: es la señal de que el Estado cambió el
 esquema.**

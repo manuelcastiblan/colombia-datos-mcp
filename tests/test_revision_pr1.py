@@ -238,7 +238,7 @@ async def test_una_persona_en_la_pagina_no_tapa_los_nit_de_las_sociedades(monkey
     """La decisión por página era gruesa en los dos sentidos: una página
     mezclada es lo normal en el RUES, no el caso raro."""
     _instala(monkeypatch, {empresas.RUES.id: [RUES_JURIDICA, RUES_NATURAL]})
-    r = await empresas.buscar(nombre="x", solo_juridicas=False,
+    r = await empresas.buscar(documento="900123456", solo_juridicas=False,
                               finalidad="investigacion")
     assert "900123456" in r["texto"], "el NIT de la sociedad se perdió"
     assert "1023456789" not in r["texto"], "la cédula se publicó"
@@ -284,7 +284,7 @@ def test_cupo_entero_con_offset_no_confunde_la_pagina_con_el_total():
 
 async def test_la_segunda_pagina_del_rues_declara_el_total_de_verdad(monkeypatch):
     _instala(monkeypatch, {empresas.RUES.id: [RUES_JURIDICA]})
-    r = await empresas.buscar(nombre="x", limite=20, offset=20)
+    r = await empresas.buscar(documento="900123456", limite=20, offset=20)
     assert r["estructurado"]["_meta"]["total_coincidencias"] == 21
 
 

@@ -14,6 +14,7 @@ pytest
 | Documentación | `tests/test_documentacion.py` | No | Tablas markdown y diagramas mermaid: lo que se rompe en silencio. |
 | Dominio y servidor | `tests/test_dominio.py`, `tests/test_servidor.py` | No | Filtros, proyecciones y herramientas, con la red simulada por `RedFalsa`. |
 | Invariantes | `tests/test_invariantes.py` | No | Lo que **toda** herramienta debe cumplir, recorriéndolas todas. |
+| Nombres | `tests/test_nombres.py` | No | Buscar por palabra completa entrando por el índice de la fuente. |
 | Contrato | `tests/test_contrato.py` | **Sí** | Los supuestos sobre la fuente viva. Se pide con `pytest -m contrato`. |
 
 `pytest` a secas excluye la suite de contrato (`addopts = "-m 'not contrato'"`).
@@ -96,8 +97,10 @@ Decide primero si el campo tiene **dominio cerrado**:
 - **Cerrado** (pocos valores distintos, como `departamento` o `modalidad`):
   añade la clave a `secop.CATEGORICOS` y se resolverá contra los valores
   canónicos. Exacto y rápido.
-- **Abierto** (nombres de entidad o proveedor): usa `_filtro_texto`, que pliega
-  los acentos en el servidor.
+- **Abierto** (nombres de entidad o proveedor): usa `socrata.busca_nombres`, que
+  entra por el índice de texto y devuelve los nombres con su recuento. Si la
+  fuente es pequeña basta con `socrata.filtro_texto_libre`, que la recorre
+  entera plegando los acentos en el servidor.
 
 Nunca compares el término plegado contra la columna cruda: es de donde salió el
 defecto que documenta `core/texto.py`.
