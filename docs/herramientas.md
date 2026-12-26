@@ -723,8 +723,8 @@ advierte.
 
 ### `co_dossier_documento`
 
-**Empieza por aquí cuando te pregunten por una empresa.** Cruza siete fuentes
-con un solo documento y devuelve una fila por ámbito.
+**Empieza por aquí cuando te pregunten por una empresa.** Cruza todas las
+fuentes que admiten un documento y devuelve una fila por ámbito.
 
 | Parámetro | Defecto | Notas |
 |---|---|---|
@@ -734,8 +734,7 @@ con un solo documento y devuelve una fila por ámbito.
 
 Lo que mira, y en este orden: matrícula en el RUES, contratos en SECOP II,
 estados financieros de Supersociedades, presencia en las 10.000 más grandes,
-multas de SECOP I, antecedentes del SIRI, sanciones a contadores y
-responsabilidad fiscal.
+multas de SECOP I, antecedentes del SIRI y responsabilidad fiscal.
 
 **Su valor no está en lo que encuentra** —muchas veces casi nada— sino en que
 enumera lo que miró, de modo que un cero se pueda interpretar. Y dice
@@ -824,7 +823,7 @@ reportan a Supersociedades.
 
 ## Sanciones y antecedentes
 
-Las cinco fuentes juntas suman menos de 46.000 filas, y tres de ellas no sirven
+Las cuatro fuentes juntas suman menos de 45.000 filas, y tres de ellas no sirven
 para lo que su título sugiere. Cada respuesta lleva las cifras que lo explican.
 **Ninguna consulta de esta familia devuelve un cero desnudo.**
 

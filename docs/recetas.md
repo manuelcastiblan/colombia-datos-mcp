@@ -465,7 +465,6 @@ co_dossier_documento(documento="899999068")
 | 10.000 más grandes | Supersociedades · 6cat-2gcs | sí, en 2025, 2024, 2023, 2022, 2021 · macrosector MINERO |
 | Multas de contratación | SECOP I · 4n4q-k399 | 0 registros |
 | Antecedentes disciplinarios | Procuraduría · iaeu-rcn6 | 0 registros |
-| Sanciones a contadores | JCC · fs36-azrv | 0 registros |
 | Responsabilidad fiscal | Contraloría · jr8e-e8tu | 0 registros |
 
 

@@ -1578,20 +1578,6 @@ INTEGRIDAD = {
             "no están aquí. Ausencia de filas no es ausencia de sanciones.",
         ),
     ),
-    "sanciones_contadores": Dataset(
-        id="fs36-azrv",
-        nombre="Junta Central de Contadores - Registro de Sanciones",
-        unidad="una sanción a un contador público",
-        campos_clave={"doc": "c_dula", "nombre": "contador", "tipo": "tipo",
-                      "fecha": "fecha_resoluci_n"},
-        campos_resumen=("contador", "c_dula", "tipo", "resoluci_n",
-                        "fecha_resoluci_n", "fecha_inicio", "fecha_fin", "meses"),
-        notas=(
-            "1.451 filas con nombre y cédula: pasa por el motor de privacidad.",
-            "Importa para contratación pública porque el revisor fiscal "
-            "sancionado firma estados financieros de proponentes.",
-        ),
-    ),
     "responsabilidad_fiscal": Dataset(
         id="jr8e-e8tu",
         nombre="Contraloría - Responsabilidad Fiscal",
@@ -2499,7 +2485,27 @@ AGRO = {
 }
 
 
+# Fuentes que estuvieron en el registro y su entidad ha cerrado. Salen de las
+# familias para que ninguna herramienta gaste una consulta en ellas, y no se
+# borran del todo: siguen en el motor de privacidad —si reabren, volverán a traer
+# personas— y la suite de contrato avisa el día que contesten.
+RETIRADOS = {
+    "fs36-azrv": (
+        "Junta Central de Contadores - Registro de Sanciones: 1.451 sanciones a "
+        "contadores y revisores fiscales. La fuente exige iniciar sesión (403) y "
+        "ha desaparecido del catálogo; comprobado el 26-dic-2026."
+    ),
+}
+
+
 SIN_FUENTE_ABIERTA = {
+    "sanciones_a_contadores": (
+        "La Junta Central de Contadores cerró su registro de sanciones "
+        "(fs36-azrv): exige iniciar sesión y ya no aparece en el catálogo. "
+        "Importaba porque el revisor fiscal sancionado firma los estados "
+        "financieros de quien se presenta a una licitación. Se consulta en el "
+        "portal de la propia Junta."
+    ),
     "poblacion_municipal": (
         "El DANE no publica las proyecciones de población municipal como API. "
         "En datos.gov.co solo hay republicaciones de alcaldías sueltas "

@@ -380,7 +380,7 @@ PERSONALES = {
     "c82u-588k",   # RUES: 6.962.889 de 9.436.330 filas son personas naturales
     "iaeu-rcn6",   # SIRI: nombre, cédula, cargo y sanción
     "4n4q-k399",   # SECOP I · Multas y sanciones: documento del contratista
-    "fs36-azrv",   # Junta Central de Contadores: cédula del sancionado
+    "fs36-azrv",   # Junta Central de Contadores: cédula. Cerrado, por si reabre
     "jr8e-e8tu",   # Contraloría · Responsabilidad fiscal: cédula
     "4ex9-j3n8",   # SECOP II · Contacto: correo y cédula del representante legal
 }

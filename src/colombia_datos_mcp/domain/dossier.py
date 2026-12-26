@@ -190,7 +190,6 @@ async def de_documento(documento: str, finalidad: str | None = None,
          f"documento_contratista in ({texto})"),
         ("Antecedentes disciplinarios", integridad.SIRI,
          f"numero_identificacion in ({texto})"),
-        ("Sanciones a contadores", integridad.CONTADORES, f"c_dula in ({texto})"),
         ("Responsabilidad fiscal", integridad.FISCAL,
          f"n_mero_de_identificaci_n in ({numero})"),
     )
@@ -222,16 +221,17 @@ async def de_documento(documento: str, finalidad: str | None = None,
     sobre = Sobre(datos=filas, total=Total.completo(len(filas)),
                   mostrar_conteo=False, consulta=consulta,
                   fuente=Fuente(id="dossier",
-                                nombre="RUES + SECOP + Supersociedades + 4 fuentes de sanciones",
+                                nombre="RUES + SECOP + Supersociedades + sanciones",
                                 licencia="CC BY-SA 4.0 (verificar por dataset)"))
     sobre.advertir(integridad.NO_ES_CERTIFICADO)
     if aviso_clasificacion:
         sobre.advertir(aviso_clasificacion)
     sobre.advertir(
-        "Las nueve líneas son TODO lo que este servidor sabe mirar. No incluye "
+        "Esas líneas son TODO lo que este servidor sabe mirar. No incluye "
         "el expediente judicial, la Registraduría, el RUNT, el SIMIT ni el "
         "Boletín de Deudores Morosos: esas fuentes solo se consultan por "
-        "formulario web con captcha. Tampoco incluye el SPOA de la Fiscalía, "
+        "formulario web con captcha. Las sanciones a contadores tampoco: la "
+        "Junta Central de Contadores cerró su dataset. Ni el SPOA de la Fiscalía, "
         "que sí está en el servidor pero no es cruzable por documento: sus "
         "identificadores vienen anonimizados.")
     sobre.advertir(

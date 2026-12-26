@@ -56,7 +56,7 @@ CÓMO TRABAJAR AQUÍ
    Y un nombre suele ser de varias personas o entidades: la respuesta las
    enumera, así que di a quién corresponde la cifra.
 11. Para una empresa, empieza por co_dossier_documento: cruza RUES, SECOP,
-   Supersociedades y cuatro fuentes de sanciones en una llamada, y enumera lo
+   Supersociedades y las fuentes de sanciones en una llamada, y enumera lo
    que miró. Después baja al detalle con la herramienta de la fuente concreta.
 12. En el RUES una fila es una MATRÍCULA, no una empresa: 5.091.481 de las
    9.436.330 están canceladas. Y el número puede estar en `nit` o solo en
@@ -541,7 +541,7 @@ async def co_dossier_documento(documento: str, finalidad: str = "",
     """TODO lo que este servidor sabe de un NIT o una cédula, en una llamada.
 
     Cruza registro mercantil (RUES), contratación estatal (SECOP II), estados
-    financieros y ranking (Supersociedades) y cuatro fuentes de sanciones, y
+    financieros y ranking (Supersociedades) y las fuentes de sanciones, y
     **enumera lo que miró**: el alcance de la búsqueda queda escrito junto al
     resultado, así que un cero se puede interpretar.
 
@@ -557,11 +557,11 @@ async def co_dossier_documento(documento: str, finalidad: str = "",
 async def co_integridad_screening(documento: str, finalidad: str = "",
                                   limite: int = 10,
                                   formato: str = "tabla") -> ToolResult:
-    """Busca un documento en las cinco fuentes de sanciones y antecedentes.
+    """Busca un documento en las fuentes de sanciones y antecedentes.
 
-    SIRI (Procuraduría), multas de SECOP I, sanciones a contadores y
-    responsabilidad fiscal de la Contraloría. Devuelve una fila por fuente con
-    cuántas coincidencias hay, más el detalle.
+    SIRI (Procuraduría), multas de SECOP I y responsabilidad fiscal de la
+    Contraloría. Devuelve una fila por fuente con cuántas coincidencias hay, más
+    el detalle.
 
     **NO es un certificado de antecedentes.** Las fuentes son incompletas y con
     rezago: en SIRI solo 18 de 42.124 sanciones son a contratistas, y la de la
@@ -794,7 +794,6 @@ def recurso_privacidad() -> str:
         "fuentes_con_personas": {
             "c82u-588k": "RUES · 6.962.889 personas naturales de 9.436.330 matrículas",
             "iaeu-rcn6": "SIRI · 42.124 sanciones con nombre, cédula y cargo",
-            "fs36-azrv": "Contadores · 1.451 sanciones con nombre y cédula",
             "kgxf-xxbe": "Saber 11 · 7.109.704 registros individuales (solo agregado)",
         },
         "enmascarado": "dos primeros y dos últimos dígitos del documento",

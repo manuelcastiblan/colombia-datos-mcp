@@ -14,6 +14,7 @@ import pytest
 
 from colombia_datos_mcp.adapters import socrata
 from colombia_datos_mcp.core import privacidad, texto
+from colombia_datos_mcp.core.errors import ErrorNoEncontrado
 from colombia_datos_mcp.domain import geo, secop
 from colombia_datos_mcp.registry import datasets as reg
 
@@ -174,6 +175,14 @@ async def test_los_datasets_del_registro_siguen_existiendo():
 
 
 # --------------------------------------------------- contrato del cliente --
+@pytest.mark.parametrize("dataset_id", sorted(reg.RETIRADOS))
+async def test_lo_retirado_sigue_cerrado(dataset_id):
+    """Si esto falla es una buena noticia: la entidad ha vuelto a abrir la fuente
+    y toca devolverla al registro."""
+    with pytest.raises(ErrorNoEncontrado):
+        await socrata.contar(dataset_id)
+
+
 async def test_el_conteo_no_admite_orden():
     """Socrata rechaza `$order` sobre un agregado; el adaptador debe omitirlo."""
     assert socrata.es_agregada("count(*) as total")
