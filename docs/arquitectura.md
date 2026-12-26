@@ -6,11 +6,11 @@ SECOP**.
 ```mermaid
 flowchart TD
     cliente["Cliente MCP"]
-    server["server.py<br/>34 herramientas · 6 recursos · playbook<br/>traduce los errores tipados y arma el ToolResult"]
-    dominio["domain/ · catalogo · secop · geo · crimen · empresas · integridad<br/>educacion · macro · territorio · dossier · analisis · exportar"]
-    adaptador["adapters/<br/>socrata.py · Discovery API + SODA<br/>geometria.py · límites del MGN por réplica"]
+    server["server.py<br/>38 herramientas · 6 recursos · playbook<br/>traduce los errores tipados y arma el ToolResult"]
+    dominio["domain/ · catalogo · secop · presupuesto · empleo · geo · crimen<br/>empresas · integridad · educacion · macro · territorio · dossier · analisis · exportar"]
+    adaptador["adapters/<br/>socrata.py · Discovery API + SODA<br/>geometria.py · límites del MGN por réplica<br/>bancomundial.py · IPC mensual"]
     fuente[("datos.gov.co")]
-    registro["registry/<br/>137 datasets en 14 familias<br/>unidad de análisis · campos clave · alias · atribuciones"]
+    registro["registry/<br/>148 datasets en 17 familias<br/>unidad de análisis · campos clave · alias · atribuciones"]
     nucleo["core/<br/>sobre · presupuesto · caché · HTTP · errores · coordenadas · texto"]
 
     cliente --> server --> dominio --> adaptador --> fuente
@@ -31,11 +31,12 @@ dominio nunca llama a `httpx` y el adaptador nunca sabe qué es un contrato.
 | `core/errors.py` | Jerarquía de errores con código estable y sugerencia accionable. |
 | `core/coords.py` | Saneamiento de coordenadas de DIVIPOLA. |
 | `core/format.py` | Markdown, moneda es-CO, fechas, mojibake. |
-| `core/texto.py` | Plegado y comparación de nombres contra fuentes acentuadas. |
+| `core/texto.py` | Plegado y comparación de nombres contra fuentes acentuadas, y siglas de entidades. |
 | `core/nit.py` | Las dos formas de un NIT —con y sin dígito de verificación— y por qué una cédula no se pliega nunca. |
-| `core/privacidad.py` | El guardarraíl de las tres fuentes que traen personas: política, finalidad, clasificación del documento y enmascarado. |
+| `core/privacidad.py` | El guardarraíl de las fuentes que traen personas: política, finalidad, clasificación del documento y enmascarado. |
 | `registry/datasets.py` | IDs, unidad de análisis, campos clave, alias, atribuciones. |
 | `adapters/geometria.py` | Límites del MGN, con validación de forma y caché en disco. Fuente única, no respaldo: el servicio del IGAC responde desde el 05-nov-2026 pero no publica capa municipal. |
+| `adapters/bancomundial.py` | El IPC mensual, con validación de forma: sus errores llegan con un HTTP 200. |
 | `domain/analisis.py` | Series temporales y perfilado de calidad, para cualquier dataset. |
 | `domain/crimen.py` | 23 datasets de MinDefensa: series, municipios y comparación entre años. |
 | `domain/exportar.py` | La única operación que escribe: descarga paginada a disco. |
@@ -46,25 +47,30 @@ dominio nunca llama a `httpx` y el adaptador nunca sabe qué es un contrato.
 | `domain/dossier.py` | La vista por entidad en vez de por dataset: un documento contra todas las fuentes que lo admiten, enumerando lo que miró. |
 | `domain/educacion.py` | Saber 11 solo agregado, e indicadores municipales del MinEducación. |
 | `domain/territorio.py` | Índice de Desempeño Municipal del DNP. |
-| `domain/macro.py` | TRM por rango de vigencia y conversión a dólares, que no es deflactar. |
+| `domain/directorio.py` | De un nombre, un NIT o un DIVIPOLA al código del CHIP. Si hay varias que se llaman igual, pregunta. |
+| `domain/presupuesto.py` | El presupuesto territorial (CUIPO) y el nacional: qué filas se pueden sumar y qué cortes se pueden comparar. |
+| `domain/empleo.py` | La planta del SIGEP y los contratistas de SECOP II, unidos por NIT y contados el mismo día. |
+| `domain/macro.py` | TRM por rango de vigencia, conversión a dólares y deflactor, que son cosas distintas. |
 
 ---
 
 ## El motor de privacidad
 
-Tres de las fuentes traen personas identificadas: RUES (6.962.889 personas
-naturales), SIRI (42.124 sanciones con nombre y cédula) y Saber 11 (7.109.704
-registros individuales). `ErrorPrivacidad` estaba definido desde el principio y
-ningún camino lo lanzaba, porque hasta 0.16.0 ninguna fuente lo necesitaba.
+Varias fuentes traen personas. Las que obligaron a construirlo fueron RUES
+(6.962.889 personas naturales), SIRI (42.124 sanciones con nombre y cédula) y
+Saber 11 (7.109.704 registros individuales); después llegaron la Fiscalía, Medicina
+Legal, las personas expuestas políticamente, los conflictos de interés y las multas
+de tránsito. `ErrorPrivacidad` estaba definido desde el principio y ningún camino lo
+lanzaba, porque hasta 0.16.0 ninguna fuente lo necesitaba.
 
 ```mermaid
 flowchart TD
     consulta["Una herramienta recibe una consulta"] --> fuente{"¿el dataset es<br/>microdato de personas?"}
-    fuente -->|"sí · 16 datasets<br/>ICFES · Fiscalía · Medicina Legal"| soloagrega{"¿agrega?"}
+    fuente -->|"sí · 17 datasets<br/>ICFES · Fiscalía · Medicina Legal · SIMIT"| soloagrega{"¿agrega, y no por<br/>el identificador de la fila?"}
     soloagrega -->|no| cerrado["[PRIVACIDAD]<br/>una fila es una persona:<br/>no hay finalidad que lo abra"]
     soloagrega -->|sí| libre
-    fuente -->|no| agrega{"¿agrega?"}
-    agrega -->|sí| libre["Pasa sin finalidad<br/>panorama · saber11"]
+    fuente -->|no| agrega{"¿agrega, y el grupo<br/>no es una persona?"}
+    agrega -->|sí| libre["Pasa sin finalidad<br/>panorama · saber11 · empleo público"]
     agrega -->|no| clase{"clase_documento()"}
     clase -->|nit| juridica["Persona jurídica:<br/>pasa, y el NIT NO se enmascara"]
     clase -->|"cedula · indeterminado"| puerta{"¿finalidad declarada?"}
@@ -108,11 +114,12 @@ ahora la política. `core/privacidad.py` declara dos conjuntos:
 
 | Conjunto | Qué impone | Fuentes |
 |---|---|---|
-| `MICRODATO` | Nunca fila a fila, por ninguna vía y con ninguna finalidad | Saber 11, Saber Pro, Saber TyT |
-| `PERSONALES` | Filas solo con finalidad, y enmascaradas | RUES, SIRI, multas SECOP I, responsabilidad fiscal |
+| `MICRODATO` | Nunca fila a fila, por ninguna vía y con ninguna finalidad | Saber 11, Saber Pro, Saber TyT, procesados y víctimas de la Fiscalía, Medicina Legal, SIMIT |
+| `PERSONALES` | Filas solo con finalidad, y enmascaradas | RUES, SIRI, multas SECOP I, responsabilidad fiscal, contactos de SECOP II, PEP, conflictos de interés |
 
-Las tres vías genéricas —`co_datos_consultar`, `co_datos_agregar` y
-`co_datos_exportar`— aceptan ahora `finalidad` y pasan por la misma puerta.
+Las vías genéricas —`co_datos_consultar`, `co_datos_agregar`, `co_datos_exportar` y
+las de análisis— pasan por la misma puerta, y las que pueden traer personas aceptan
+`finalidad`.
 Añadir ese parámetro no afloja nada: es la misma declaración que piden las
 especializadas, y lo que no existe sigue siendo un parámetro para desactivar la
 política.
@@ -124,10 +131,15 @@ Tres decisiones dentro de esa puerta:
   cuartas partes de las filas son personas y una cuarta no, así que una
   consulta de sociedades no tiene por qué pedir permiso; una que devuelva una
   sola persona natural, sí.
-- **Agrupar por documento no es agregar.** «Agregar nunca pide permiso» vale
+- **Agrupar por la persona no es agregar.** «Agregar nunca pide permiso» vale
   porque agregar pregunta por poblaciones. `agrupar_por="numero_identificacion"`
   devuelve una fila por persona con su conteo al lado, así que pasa por la
-  puerta y la clave de grupo sale enmascarada.
+  puerta y la clave de grupo sale enmascarada. La primera versión solo miraba si la
+  clave se **llamaba** como un documento, y había tres formas de saltársela sin
+  querer: agrupar por el nombre, ponerle un alias (`cedula as c`) y pedir
+  `max(cedula)` como métrica. `exige_para_agregar` mira ahora qué columnas llevan a
+  una persona, se escriban donde se escriban, filtro incluido. Contar cuántas hay
+  no señala a nadie, y sigue sin pedir nada.
 - **En exportación la puerta se cierra arriba**, antes incluso de contar: lo que
   se escribe en disco es la copia que sobrevive a la conversación, y ya no pasa
   por ninguna advertencia.
@@ -264,7 +276,7 @@ Toda respuesta lleva al pie los mismos metadatos, y son parte del contrato:
 - **orden aplicado** — para que el resultado sea interpretable.
 - **la URL exacta y reproducible** que produjo el resultado, sin el token. Para
   uso periodístico o de control fiscal, una cifra sin su consulta no sirve.
-- **advertencias** — unidad de análisis, montos sin deflactar, coordenadas
+- **advertencias** — unidad de análisis, montos en pesos de su año, coordenadas
   inutilizables, cadenas de atribución traducidas, alias caducos.
 
 Cómo leerlo en la práctica, señal por señal:
@@ -327,7 +339,7 @@ medición.**
 | Nivel | Dónde | TTL por defecto | Para qué |
 |---|---|---|---|
 | L1 | Memoria | `CO_TTL_DATOS` = 900 s | Consultas repetidas en una sesión. |
-| L2 | Disco (JSON) | `CO_TTL_METADATOS` = 86400 s | Esquemas y dominios categóricos. |
+| L2 | Disco (JSON) | `CO_TTL_METADATOS` = 86400 s | Esquemas, dominios categóricos, el directorio del CHIP, los cortes publicados y el IPC. |
 
 Más **deduplicación de peticiones idénticas en vuelo**: dos llamadas simultáneas
 a la misma URL producen una sola petición.
@@ -447,8 +459,9 @@ Ser explícito aquí evita que alguien dé por implementado lo que no está:
 - **Sin tasas por habitante**: no hay población municipal total con fuente
   abierta, así que el servidor no puede dividir por nada. Declarado en
   `registry.SIN_FUENTE_ABIERTA`.
-- **Sin deflactor**: no hay IPC con API abierta. `domain/macro.py` ofrece la TRM
-  como segunda unidad y declara que no es lo mismo.
+- **Sin IPC por ciudad ni por producto**: `co_macro_deflactar` usa el total nacional,
+  que es el único que se sirve por API, y no el índice que correspondería a una obra o
+  a un medicamento.
 - **La degradación automática entre niveles de detalle** existe en
   `budget.siguiente_nivel` pero no se usa: hoy se recortan filas, no se baja de
   `completo` a `resumen`.

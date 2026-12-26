@@ -30,8 +30,8 @@ def _enumera(pares: list[tuple[str, str]], largo: int = 60) -> str:
 def avisa(hallados: socrata.Nombres, campo: str, termino: str, clase: str) -> str:
     """A quién corresponde la cifra, antes de que alguien la cite.
 
-    Un nombre y un apellido corrientes fueron once personas; «Guaduas», cuatro organismos. Una suma
-    que no lo dice se lee como si fuera de uno solo.
+    Un nombre y un apellido corrientes fueron once personas; «Guaduas», cuatro
+    organismos. Una suma que no lo dice se lee como si fuera de uno solo.
     """
     ninguno, uno, varios = CLASES[clase]
     nombres = hallados.frecuencias(campo)

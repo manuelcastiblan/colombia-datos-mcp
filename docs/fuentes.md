@@ -3,9 +3,10 @@
 Lo que el servidor sabe de cada dataset vive en `registry/datasets.py`. SECOP,
 DIVIPOLA y criminalidad se verificaron contra la API el 18-ago-2026; las
 familias de 0.16.0 —empresas, integridad, educación, territorio y macro—, el
-05-nov-2026; y las seis familias nuevas —fiscalía, regalías, forense, operativos,
-conflicto y penitenciario—, el 19-nov-2026. Todo revalidado a diario por la
-suite de contrato. Esta página es su lectura en prosa.
+05-nov-2026; otras seis —fiscalía, regalías, forense, operativos, conflicto y
+penitenciario—, el 19-nov-2026; y las tres últimas —presupuesto, empleo y
+tránsito—, el 26-dic-2026. Todo revalidado a diario por la suite de contrato. Esta
+página es su lectura en prosa.
 
 **Los IDs de Socrata rotan.** `6d52-qyqg` ya devuelve 403. Si uno deja de
 responder, búscalo por nombre con `co_datos_buscar_datasets`; no lo des por
@@ -30,6 +31,9 @@ esto mismo.
 | `gdxc-w37w` | una entidad territorial |
 | `xaxy-8nri` | un centro poblado |
 | `vcjz-niiq` | un departamento |
+| `4f7r-epif` | un renglón del gasto de una entidad en un trimestre |
+| `5phs-yqfw` | un rubro del gasto de una entidad nacional en un mes |
+| `h8rs-jxum` | una entidad con su planta |
 
 Un proceso puede dar varios contratos, y un contrato puede tener muchas
 adiciones: **26,1 M de adiciones para ~5,9 M de contratos**. Contar filas de
@@ -367,6 +371,31 @@ contratos.
 códigos son **texto con ceros a la izquierda** (`05`, `08`). Tratarlos como
 enteros rompe todos los joins.
 
+### Del contrato al presupuesto y a la planta
+
+SECOP solo conoce el NIT; el presupuesto, solo el código del CHIP. El directorio de la
+Contaduría tiene los dos y es el puente:
+
+```mermaid
+flowchart LR
+    secop["jbjy-vk9h<br/>SECOP II · contratos<br/>nit_entidad"]
+    planta["h8rs-jxum<br/>Función Pública · planta<br/>nit"]
+    chip["5c7g-ptic<br/>Contaduría · CHIP<br/>nit con dígito · id_entidad"]
+    gasto["d9mu-h6ar · 4f7r-epif<br/>CUIPO · gastos<br/>codigo_entidad"]
+    ingreso["22ah-ddsj · 9axr-9gnb<br/>CUIPO · ingresos<br/>codigo_entidad"]
+    furag["daed-z4fw<br/>FURAG<br/>c_digo_sigep"]
+
+    secop -->|"nit_entidad = nit"| planta
+    secop -->|"nit, sin lo que va<br/>tras los dos puntos"| chip
+    chip -->|"id_entidad"| gasto
+    chip -->|"id_entidad"| ingreso
+    planta -.->|"el mismo código, escrito<br/>distinto cada año"| furag
+```
+
+El CHIP escribe el NIT con el dígito de verificación detrás de dos puntos
+(`899999701:4`), así que comparado tal cual **no cruza ninguno**: cero de 25. Quitando
+lo que va detrás, los 25.
+
 ## Criminalidad · MinDefensa
 
 23 datasets con esquema idéntico: `cod_muni`, `cod_depto`, `municipio`,
@@ -683,7 +712,149 @@ pretende comparar.
 **No es TerriData**: el catálogo completo de indicadores territoriales del DNP no
 tiene API pública.
 
+## Presupuesto público
+
+Lo que cada entidad tiene para gastar y lo que ha hecho con ello. SECOP enseña lo que
+se contrata; aquí están además la nómina, las transferencias y la deuda. **Ninguna de
+estas fuentes incluye las regalías**, que van en un presupuesto propio de dos años.
+
+### El CUIPO de la Contraloría: cuatro tablas para lo territorial
+
+| Dataset | Qué trae | Filas |
+|---|---|---|
+| `d9mu-h6ar` | Lo presupuestado para gastar | 7.892.440 |
+| `4f7r-epif` | Lo comprometido, obligado y pagado | 13.175.689 |
+| `22ah-ddsj` | Lo que esperaba recibir | 2.085.777 |
+| `9axr-9gnb` | Lo recaudado | 2.799.002 |
+
+Municipios, departamentos, hospitales, empresas de servicios, CAR y universidades, en
+quince cortes trimestrales de marzo de 2023 a septiembre de 2026. Es la fuente más útil
+del servidor y la que más fácil se lee mal. Medido sobre el país entero:
+
+- **La cuenta es un árbol.** La fuente publica todos sus pisos y la cuenta `2` ya es el
+  total del gasto. Sumar la columna cuenta cada peso tantas veces como niveles tenga
+  encima.
+- **Cada corte acumula desde enero.** `periodo` es texto con la forma `20260901`, y
+  sumar los cuatro de un año cuenta el mismo peso cuatro veces.
+- **Hay seis bolsillos** en `cod_vigencia_del_gasto`: 1 el año en curso, 2 reservas, 3
+  cuentas por pagar, y 4, 5 y 6 los mismos tres para vigencias futuras. El presupuesto
+  del año es 1 + 4. No lo dice la fuente: se dedujo de que los gastos y los ingresos
+  tienen que dar lo mismo, y así cuadran al peso en 829 de 1.103 municipios. Con el
+  bolsillo 1 solo son 781, y con todos juntos, 91.
+- **La inversión cambia de cuenta entre tablas.** Es la `2.99` en lo presupuestado y la
+  `2.3` en lo ejecutado: cruzarlas por `cuenta` deja toda la inversión sin presupuesto.
+- **`22ah-ddsj` tiene las columnas corridas.** La cuenta está en `ambito_codigo`, el
+  presupuesto inicial en `cod_detalle_sectorial` y el definitivo en
+  `nom_detalle_sectorial`. Todo es texto, así que los montos piden `::number`.
+- **Trae errores de reporte.** A diciembre de 2025, 24 municipios figuraban con más
+  comprometido que presupuesto y 127 con sus gastos y sus ingresos a más de un 1 % de
+  distancia.
+
+Los dos primeros dígitos de `cod_programatico_mga` son el sector, con la misma
+numeración que el presupuesto nacional; los cuatro primeros, el programa. Lo llevan las
+alcaldías y las gobernaciones, y no los hospitales ni las universidades.
+
+Sin filtrar por entidad, o por cuenta y periodo a la vez, no contesta a tiempo.
+
+### `5c7g-ptic` — Contaduría · Directorio del CHIP
+
+**94.956 filas, 4.516 entidades.** Su valor es que tiene el NIT y el código del CHIP en
+la misma fila. El código de un municipio lleva dentro su DIVIPOLA —`25320` es
+`212025320`— salvo en siete recientes: Norosí, Guachené, Tuchín, San José de Uré,
+Coveñas, Barrancominas y Nuevo Belén de Bajirá.
+
+Un NIT puede ser de varias entidades, y `101010101:0` es un relleno.
+
+### `5phs-yqfw` — MinHacienda · Presupuesto General de la Nación
+
+**632.581 filas**, de 2019 a 2026, una foto por mes que también acumula desde enero. A
+2026 le faltan febrero y marzo.
+
+- **Aquí sí se puede sumar sin fijar un nivel**: solo publica los rubros del final del
+  árbol.
+- **`vigencia` separa lo del año** de las reservas y las cuentas por pagar, que traen
+  apropiación cero y pagos de verdad.
+- **La historia está reclasificada con la estructura de hoy.** El ICBF figura en
+  Igualdad desde 2019, cuando ese ministerio no existía. Las entidades se siguen por
+  código: cuatro de 245 cambiaron de nombre y ninguna de código.
+- **No se suma con el CUIPO.** Incluye lo que la Nación les gira a los territorios, que
+  lo vuelven a gastar en el suyo.
+
+## Empleo público
+
+### `h8rs-jxum` — Función Pública · Planta del SIGEP
+
+**4.166 entidades en un solo corte**, septiembre de 2026: 158.544 personas en lo
+nacional y 133.076 en lo territorial. Trae sexo, edad y nivel educativo, sin nombres.
+
+- **No es toda la nómina del Estado.** No están los uniformados ni los docentes, y Bogotá
+  lleva la suya en otro sistema, el SIDEAP: aquí figuran 12 personas.
+- **`salario_mensual_promedio` no se puede usar**: es cero en 116 entidades y queda por
+  debajo del salario mínimo en 898.
+- `departamento`, `municipio` y los códigos DIVIPOLA vienen vacíos en todas las filas.
+  Para situar una entidad hay que pasar por el NIT.
+
+### `3qxn-uc22` — Función Pública · Personas expuestas políticamente
+
+**42.678 cargos de 34.359 personas**, con nombre y cédula: pasa por el
+[motor de privacidad](arquitectura.md#el-motor-de-privacidad). Estar aquí **no es una
+irregularidad**. Es ocupar un cargo con mando o con firma sobre dinero público, y a
+quien contrate con esa persona le pide mirar con más cuidado.
+
+La lista solo guarda el cargo y los dos años siguientes: quien salió antes ya no figura,
+así que una ausencia no dice que no lo haya sido.
+
+### `83qu-fqy5` — Función Pública · Conflictos de interés
+
+**3.607.836 declaraciones** de la Ley 2013 de 2019, y 3.223.613 son de contratistas.
+También con nombre y cédula. Marcar «SI» es **cumplir** la ley, que pide declarar el
+posible conflicto; no significa que lo haya. `descripc_otros_posibles` es texto libre y a
+veces nombra a familiares, que no son personas públicas: agrupar por ella pide
+`finalidad`, igual que agrupar por el nombre.
+
+### `daed-z4fw` — Función Pública · FURAG
+
+**1.011.662 filas** de 2022 a 2025: la nota de cada entidad en cada política de gestión.
+
+- **Es autodiagnóstico.** Sale de un formulario que responde la propia entidad, y se lee
+  contra `promedio_grupo_par`, que son las comparables.
+- **Para una serie se filtra por `id_indice`**, porque los nombres cambian de un año a
+  otro: `POL05` es contratación y `POL15`, transparencia.
+- **El código SIGEP cambia de forma cada año.** Guaduas es `626`, `0626` y `00626`, y en
+  2022 los de cuatro cifras llevan coma de miles (`1,832`).
+
+## Tránsito
+
+### `72nf-y4v3` — Federación Colombiana de Municipios · SIMIT
+
+**31.839.717 multas** de 2019 a 2025, con la placa del vehículo. La placa lleva a su
+dueño, así que esta fuente **solo se agrega**. No es el estado de cuenta: ese sigue
+detrás de un formulario con captcha.
+
+- **Hay que filtrar por `ciudad` y por `vigencia` a la vez**, y el año va entre comillas
+  porque es texto. Suele contestar en menos de diez segundos, pero el 26-dic-2026
+  consultas iguales tardaron desde medio segundo hasta 175. Por ciudad sola son de 20
+  segundos a dos minutos.
+- **`ciudad` no cubre todos los municipios**: en Cundinamarca hay 27 nombres para 116. Y
+  no se escriben con una regla: «Choconta» sin tilde, «Cajicá» con ella, «La Mesa - Dept
+  Cundinamarca», «SIBATÉ - DEPT CUNDINAMARCA».
+- `fecha_multa` es texto con la forma `dd/mm/aaaa`: no se puede ordenar por ella.
+
 ## Macro
+
+### `CPTOTNSXN` — Banco Mundial · IPC mensual de Colombia
+
+La única serie del registro que no está en `datos.gov.co`. El DANE publica el IPC en
+hojas de cálculo, no por API; el Banco Mundial sí sirve el índice **total nacional**, mes
+a mes desde enero de 1987 y sin clave. Puesto en diciembre de 2018 = 100 da los números
+oficiales al segundo decimal en los diciembres de 2019 a 2024, y una prueba de contrato
+lo repite a diario, porque de esa coincidencia depende que se pueda usar.
+
+- **Llega con meses de retraso.** El 26-dic-2026 el último era julio.
+- **Los meses sin publicar vienen igual**, con `null`: contar filas da de más.
+- **Sus errores llegan con HTTP 200.**
+- Hay dos series parecidas que no sirven: `CPTOTSAXN` está desestacionalizada, y la de los
+  World Development Indicators es el promedio de cada año.
 
 ### `32sa-8pi3` — Superfinanciera · TRM
 
@@ -896,7 +1067,7 @@ establecimiento, no el de origen de las personas presas.
 
 La Encuesta Nacional de Arroz Mecanizado. Son los únicos datasets del DANE en
 el portal que no son DIVIPOLA, y estuvieron fuera del registro por un motivo
-tonto que se explica en [Cadenas de atribución](#cadenas-de-atribucion): el
+tonto que se explica en [Cadenas de atribución](#cadenas-de-atribución): el
 DANE publica bajo tres literales distintos y aquí solo se conocía uno.
 
 | Dataset | Mide | Unidad |
@@ -956,22 +1127,28 @@ Está en el registro como `SIN_FUENTE_ABIERTA` y se expone en el *resource*
 `co://sin-fuente-abierta`, porque la pregunta se hace sola al ver el resto del
 catálogo y la respuesta correcta es decirlo, no buscar un sustituto.
 
-**Población municipal.** El DANE no publica las proyecciones como API. Bajo su
-cadena de atribución en `datos.gov.co` hay **exactamente dos datasets**, los dos
-de DIVIPOLA; el resto de lo que aparece buscando «proyecciones de población» son
-republicaciones de alcaldías sueltas (Chiquinquirá, Sabaneta, Manizales, Guarne).
+**Población municipal.** El DANE no publica las proyecciones como API. Bajo sus
+[tres cadenas de atribución](#cadenas-de-atribución) en `datos.gov.co` hay **seis
+datasets**, tres de DIVIPOLA y tres de la encuesta de arroz; el resto de lo que
+aparece buscando «proyecciones de población» son republicaciones de alcaldías
+sueltas (Chiquinquirá, Sabaneta, Manizales, Guarne).
 Sin denominador no hay tasas por 100.000 habitantes. Una prueba de contrato
 vigila si eso cambia, porque el día que cambie se puede construir.
 
-**IPC.** Ni el DANE ni el Banco de la República publican sus series por API REST
-abierta, y en `datos.gov.co` no están. Sin IPC no hay deflactor, así que los
-montos de SECOP siguen siendo nominales. Lo que sí hay es la TRM, que permite
-expresar un monto en dólares de la fecha del contrato — una segunda unidad
-verificable, no un índice de precios.
+**IPC por ciudad, por ingresos o por producto.** El total nacional sí está, por el
+[Banco Mundial](#cptotnsxn--banco-mundial--ipc-mensual-de-colombia). Los demás solo salen
+en los anexos de Excel del DANE.
 
-**Rama Judicial, Registraduría, RUNT, SIMIT, Boletín de Deudores Morosos.** Solo
-se consultan por formulario web con captcha. No entran en un servidor que se
-define como «sin credenciales».
+**Sueldos.** La caracterización del empleo público trae un salario promedio por entidad
+que no se sostiene. Se puede decir cuánta gente hay y cuánto se gasta en personal, no
+cuánto gana nadie.
+
+**Sanciones a contadores.** La Junta Central de Contadores cerró su registro
+(`fs36-azrv`): exige iniciar sesión y salió del catálogo.
+
+**Rama Judicial, Registraduría, RUNT, el estado de cuenta del SIMIT, Boletín de
+Deudores Morosos.** Solo se consultan por formulario web con captcha. No entran en un
+servidor que se define como «sin credenciales».
 
 ## Cadenas de atribución
 
@@ -1003,11 +1180,20 @@ servidor existe para evitar. Ahora se consultan todas y el sobre dice cuántas.
 | `MinEducación` | `Ministerio de Educación Nacional MinEducación, Bogotá, D.C` |
 | `DNP` | `Departamento Nacional de Planeación DNP, Bogotá D.C` |
 | `JCC` | `Unidad Administrativa Especial Junta Central de Contadores - JCC, Bogotá D.C.` |
+| `MinHacienda` | `Ministerio de Hacienda y Crédito Público - MinHacienda, Bogotá D.C.` |
+| `Contaduría` | `Unidad Administrativa Especial Contaduría General de la Nación, Bogotá D.C.` |
+| `DAFP` | `Departamento Administrativo de la Función Pública - DAFP, Bogotá D.C.` |
+| `DAFP` | `Departamento Administrativo de la Función Pública` |
+| `DAFP` | `Departamento Administrativo de la Función Pública - DAFP, Bogotá D.C` |
+| `FCM` | `Federación Colombiana de Municipios - FCM, Bogotá D.C.` |
+| `FCM` | `Federación Colombiana de Municipios` |
 
 Fíjate en las dos primeras del DANE: **`Estadísticas` en plural y `Estadística`
 en singular**, la misma entidad escrita de dos formas, y ninguna de las dos es
 su nombre legal. Son los literales que exige el facet. La tercera, la de
-FEDEARROZ, ni siquiera lo parece, y es la que lleva los tres datasets de arroz.
+FEDEARROZ, ni siquiera lo parece, y es la que lleva los tres datasets de arroz. A la
+Función Pública le pasa igual: su tercera cadena solo se distingue de la primera en el
+**punto final**, y es la de las declaraciones de conflictos de interés.
 
 ## Alias de entidad
 

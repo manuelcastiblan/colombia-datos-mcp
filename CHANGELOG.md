@@ -4,6 +4,56 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
 
 ## [Sin publicar]
 
+### El presupuesto, que es lo que SECOP no enseña
+
+SECOP dice lo que una entidad contrata. No dice cuánto tenía para gastar, ni cuánto se
+le va en nómina, en transferencias o en deuda. Hay dos herramientas nuevas:
+
+- **`co_presupuesto_ejecucion`**, para municipios, departamentos y sus hospitales,
+  empresas y universidades, desde 2023: por año, por concepto, por sector, por programa,
+  por producto o por fuente, y comparando a todos los municipios en el mismo corte. Sale
+  del CUIPO de la Contraloría.
+- **`co_presupuesto_nacion`**, para ministerios, institutos y entes de control, desde
+  2019. Sale de MinHacienda.
+
+La primera es la que costó. Cada corte del CUIPO mezcla el presupuesto del año con lo que
+quedó de los anteriores, y la fuente no dice cuál es cuál. Se dedujo midiendo: los gastos
+y los ingresos de una entidad tienen que dar lo mismo, y con dos de los seis bolsillos
+cuadran al peso en **829 de 1.103 municipios**; sumándolos todos, en 91. Además, una de
+sus cuatro tablas tiene **las columnas corridas**, y la inversión lleva una cuenta en lo
+presupuestado y otra en lo ejecutado.
+
+La entidad se nombra como se quiera: por su nombre, su sigla, su NIT, su DIVIPOLA o su
+código del CHIP. Si hay varias que se llaman igual, la herramienta **pregunta en vez de
+elegir**: hay cuatro municipios La Unión.
+
+### Ya se puede deflactar
+
+Este servidor afirmaba que no había IPC con API abierta. El DANE no la tiene, pero el
+Banco Mundial sirve el índice mensual de Colombia y coincide con el oficial a dos
+decimales. `co_macro_deflactar` pasa montos de años distintos a pesos de una misma fecha:
+el presupuesto de Guaduas subió un 98,5 % de 2023 a 2026 y, en lo que ese dinero compra,
+un 68,7 %.
+
+### Cuánta gente trabaja en una entidad
+
+`co_empleo_publico` junta la planta del SIGEP con los contratistas de SECOP II, contados
+el mismo día. Ninguna de las dos fuentes tiene a los dos grupos: la alcaldía de Guaduas
+son 56 empleados y 163 contratistas. Son conteos, sin nombres ni sueldos.
+
+### Privacidad: agregar ya no es una puerta de atrás
+
+«Agregar nunca pide permiso» valía también para tres formas de listar personas sin
+declarar nada: agrupar por el nombre en vez de por la cédula, ponerle un alias
+(`cedula as c`) y pedir `max(cedula)` como métrica. Ya no: agrupar o filtrar por una
+persona concreta exige `finalidad` por cualquiera de las vías genéricas, incluidas las
+series, los perfiles y los conteos. Contar cuántas hay sigue sin pedir nada.
+
+Con esa puerta cerrada entran dos fuentes de personas de la Función Pública: las
+**expuestas políticamente** (42.678 cargos) y las declaraciones de **conflictos de
+interés** (3,6 millones). `co_dossier_documento` las mira cuando el documento es de una
+persona natural, y dice en la propia línea que ninguna de las dos es una falta.
+
 ### Buscar por nombre: por el índice, por palabras completas, y explicando el cero
 
 Buscar a una persona o a una entidad recorría la tabla entera plegando siete
@@ -49,10 +99,18 @@ incautación de cocaína, que ya no mezcla `KILOGRAMO` y `kILOGRAMO`.
 La Junta Central de Contadores cerró su registro (`fs36-azrv`): exige iniciar
 sesión y ha salido del catálogo. Se va de `co_integridad_screening` y de
 `co_dossier_documento`, que lo dicen, y queda en `RETIRADOS` con una prueba que
-avisará si reabre. El registro baja a **137 datasets**.
+avisará si reabre.
 
 ### También
 
+- **El registro pasa de 138 a 148 datasets, en 17 familias.** Con lo anterior entran el
+  FURAG, que es la nota que la Función Pública le pone a cada entidad en contratación,
+  transparencia y diecisiete políticas más, y 31,8 millones de multas de tránsito del
+  SIMIT, que solo se agregan porque llevan la placa.
+- **`agrupar_por` admite funciones con comas.** `substring(periodo, 1, 4) as anio` se
+  partía en tres trozos y la fuente los rechazaba.
+- **El recurso `co://privacidad/politica` nombra todas las fuentes con personas**, sacadas
+  del propio motor. Antes era una lista escrita a mano y le faltaban.
 - **Un 403 ya no culpa siempre al token.** Con `SOCRATA_APP_TOKEN` puesto, un
   dataset cerrado por su entidad decía «el token es inválido» y mandaba a
   quitarlo, que no arreglaba nada.
