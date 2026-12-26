@@ -1069,6 +1069,12 @@ JOINS = (
 
     # Tienda Virtual
     ("3hdv-smhz.orden_de_compra", "usqp-5nsn.orden"),
+
+    # Presupuesto: el código del CHIP es el mismo en las cuatro tablas del CUIPO
+    ("5c7g-ptic.id_entidad", "d9mu-h6ar.codigo_entidad"),
+    ("5c7g-ptic.id_entidad", "4f7r-epif.codigo_entidad"),
+    ("5c7g-ptic.id_entidad", "22ah-ddsj.codigo_entidad"),
+    ("5c7g-ptic.id_entidad", "9axr-9gnb.codigo_entidad"),
 )
 
 # Pares que PARECEN una llave y no lo son. Están aquí para que nadie los
@@ -1084,6 +1090,9 @@ JOINS_FALSOS = (
      "(«CONINT/MOG 015-2019»), no el número del proceso en SECOP I"),
     ("f789-7hwg.numero_de_constancia", "36vw-pbq2.id_proceso",
      "misma forma 99-99-99999999 y aun así cero coincidencias en 24 llaves"),
+    ("d9mu-h6ar.cuenta", "4f7r-epif.cuenta",
+     "la inversión es la cuenta 2.99 en la programación y la 2.3 en la "
+     "ejecución: el cruce la deja toda sin presupuesto"),
 )
 
 # --------------------------------------------------------------- DIVIPOLA --
@@ -1166,6 +1175,8 @@ ATRIBUCIONES = {
     "MinEducación": "Ministerio de Educación Nacional MinEducación, Bogotá, D.C",
     "DNP": "Departamento Nacional de Planeación DNP, Bogotá D.C",
     "JCC": "Unidad Administrativa Especial Junta Central de Contadores - JCC, Bogotá D.C.",
+    "MinHacienda": "Ministerio de Hacienda y Crédito Público - MinHacienda, Bogotá D.C.",
+    "Contaduría": "Unidad Administrativa Especial Contaduría General de la Nación, Bogotá D.C.",
 }
 
 
@@ -2485,6 +2496,174 @@ AGRO = {
 }
 
 
+# ----------------------------------------------------------- presupuesto --
+# El dinero que no pasa por un contrato: nómina, transferencias, deuda. SECOP
+# enseña lo que una entidad CONTRATA; esto, lo que tiene para gastar y lo que ha
+# gastado. Son dos mundos que no se tocan: el CUIPO de la Contraloría trae a las
+# entidades territoriales —gobernaciones, alcaldías, hospitales, CAR,
+# universidades— y el PGN de MinHacienda, a las de la Nación.
+#
+# LA TRAMPA DEL CUIPO SON LOS BOLSILLOS. Un mismo corte lleva el presupuesto del
+# año y, al lado, lo que quedó de años anteriores: reservas y cuentas por pagar.
+# Sumarlo todo infla el gasto. Cuál es el del año no lo dice la fuente, así que se
+# midió: el presupuesto de gastos y el de ingresos de una entidad tienen que dar
+# lo mismo, y en diciembre de 2025 cuadran al peso
+#
+#     con la vigencia actual sola                       781 de 1.103 municipios
+#     con ella y las vigencias futuras (bolsillos 1+4)  829
+#     con todos los bolsillos juntos                     91
+#
+# Verificado el 26-dic-2026.
+PRESUPUESTO = {
+    "gasto_ejecutado": Dataset(
+        id="4f7r-epif",
+        nombre="Contraloría - CUIPO: ejecución de gastos de las entidades territoriales",
+        unidad="un renglón del gasto de una entidad en un corte trimestral",
+        campos_clave={"entidad": "codigo_entidad", "nombre": "nombre_entidad",
+                      "periodo": "periodo", "cuenta": "cuenta",
+                      "bolsillo": "cod_vigencia_del_gasto",
+                      "fuente": "cod_fuentes_financiacion",
+                      "programa": "cod_programatico_mga", "bpin": "bpin",
+                      "ambito": "ambito_codigo", "comprometido": "compromisos",
+                      "obligado": "obligaciones", "pagado": "pagos"},
+        campos_resumen=("periodo", "codigo_entidad", "nombre_entidad", "cuenta",
+                        "nombre_cuenta", "nom_vigencia_del_gasto",
+                        "nom_fuentes_financiacion", "nom_programatico_mga",
+                        "compromisos", "obligaciones", "pagos"),
+        notas=(
+            "13.175.689 filas y quince cortes, de marzo de 2023 a septiembre de "
+            "2026. `periodo` es text con la forma AAAAMM01 («20260901») y cada "
+            "corte ACUMULA desde enero: sumar los cuatro de un año cuenta el "
+            "mismo peso cuatro veces.",
+            "Las cuentas son un árbol y la fuente publica todos sus pisos: la "
+            "cuenta «2» ya es el total. Sumar sin fijar la cuenta repite cada "
+            "peso tantas veces como niveles tenga encima.",
+            "`cod_vigencia_del_gasto` separa seis bolsillos: 1 vigencia actual, "
+            "2 reservas, 3 cuentas por pagar, y 4, 5 y 6 los mismos tres de las "
+            "vigencias futuras. El presupuesto del año es 1 + 4.",
+            "Sin filtrar por entidad, o por cuenta y periodo a la vez, no "
+            "contesta a tiempo.",
+            "Solo es el presupuesto ORDINARIO: las regalías se llevan aparte, y "
+            "están en la familia de regalías.",
+        ),
+    ),
+    "gasto_programado": Dataset(
+        id="d9mu-h6ar",
+        nombre="Contraloría - CUIPO: programación de gastos de las entidades territoriales",
+        unidad="un renglón del presupuesto de gastos de una entidad en un corte trimestral",
+        campos_clave={"entidad": "codigo_entidad", "nombre": "nombre_entidad",
+                      "periodo": "periodo", "cuenta": "cuenta",
+                      "bolsillo": "cod_vigencia_del_gasto",
+                      "programa": "cod_programatico_mga", "bpin": "bpin",
+                      "ambito": "ambito_codigo", "inicial": "apropiacion_inicial",
+                      "definitivo": "apropiacion_definitiva"},
+        campos_resumen=("periodo", "codigo_entidad", "nombre_entidad", "cuenta",
+                        "nombre_cuenta", "nom_vigencia_del_gasto",
+                        "nom_programatico_mga", "apropiacion_inicial",
+                        "apropiacion_definitiva"),
+        notas=(
+            "7.892.440 filas, con los mismos cortes, cuentas y bolsillos que la "
+            "ejecución (4f7r-epif).",
+            "La inversión está en la cuenta 2.99 («CONSOLIDACION»), y en la "
+            "ejecución en la 2.3: cruzar las dos tablas por `cuenta` deja la "
+            "inversión sin presupuesto.",
+            "`cod_programatico_mga` son el sector y el programa, cuatro dígitos; "
+            "en la ejecución lleva tres más, los del producto. Lo tienen 1.096 de "
+            "1.104 municipios, y no lo tienen hospitales, CAR ni universidades.",
+        ),
+    ),
+    "ingreso_ejecutado": Dataset(
+        id="9axr-9gnb",
+        nombre="Contraloría - CUIPO: ejecución de ingresos de las entidades territoriales",
+        unidad="un renglón del ingreso de una entidad en un corte trimestral",
+        campos_clave={"entidad": "codigo_entidad", "nombre": "nombre_entidad",
+                      "periodo": "periodo", "cuenta": "cuenta",
+                      "fuente": "cod_fuentes_financiacion",
+                      "ambito": "ambito_codigo", "recaudado": "total_recaudo"},
+        campos_resumen=("periodo", "codigo_entidad", "nombre_entidad", "cuenta",
+                        "nombre_cuenta", "nom_fuentes_financiacion", "total_recaudo"),
+        notas=(
+            "2.799.002 filas. La cuenta «1» es el total recaudado y también "
+            "acumula desde enero.",
+            "`total_recaudo` es number, pero sus cuatro componentes "
+            "(`recaudo_vac_ss` y compañía) son text.",
+        ),
+    ),
+    "ingreso_programado": Dataset(
+        id="22ah-ddsj",
+        nombre="Contraloría - CUIPO: programación de ingresos de las entidades territoriales",
+        unidad="un renglón del presupuesto de ingresos de una entidad en un corte trimestral",
+        campos_clave={"entidad": "codigo_entidad", "nombre": "nombre_entidad",
+                      "periodo": "periodo", "cuenta": "ambito_codigo",
+                      "nombre_cuenta": "ambito_nombre", "ambito": "cuenta",
+                      "inicial": "cod_detalle_sectorial",
+                      "definitivo": "nom_detalle_sectorial"},
+        campos_resumen=("periodo", "codigo_entidad", "nombre_entidad",
+                        "ambito_codigo", "ambito_nombre", "cod_detalle_sectorial",
+                        "nom_detalle_sectorial"),
+        notas=(
+            "LA FUENTE TIENE LAS COLUMNAS CORRIDAS. La cuenta está en "
+            "`ambito_codigo` y su nombre en `ambito_nombre`; el presupuesto "
+            "inicial, en `cod_detalle_sectorial`, y el definitivo en "
+            "`nom_detalle_sectorial`. Lo que se llama `cuenta` es el ámbito de la "
+            "entidad («A439», municipios).",
+            "2.085.777 filas y todas las columnas en text: los montos piden "
+            "`::number`.",
+        ),
+    ),
+    "entidades_chip": Dataset(
+        id="5c7g-ptic",
+        nombre="Contaduría - Entidades públicas registradas en el CHIP",
+        unidad="una entidad pública en un corte trimestral",
+        campos_clave={"entidad": "id_entidad", "nit": "nit",
+                      "nombre": "razon_social", "municipio": "ciudad",
+                      "departamento": "departamento", "anio": "a_o"},
+        campos_resumen=("a_o", "periodo", "id_entidad", "nit", "razon_social",
+                        "ciudad", "departamento"),
+        notas=(
+            "94.956 filas y 4.516 entidades de 2020 a 2026. `id_entidad` es el "
+            "`codigo_entidad` del CUIPO: es la llave entre el presupuesto y SECOP, "
+            "que solo conoce el NIT.",
+            "El NIT lleva el dígito de verificación tras dos puntos "
+            "(«899999701:4») y puede ser de varias entidades. «101010101:0» es "
+            "un relleno.",
+            "El código de un municipio lleva dentro el DIVIPOLA: 21, los dos "
+            "últimos dígitos y los cinco (25320 → 212025320); el de un "
+            "departamento, 11, el código dos veces y 000 (25 → 112525000). Siete "
+            "municipios recientes no siguen esa forma: Norosí, Guachené, Tuchín, "
+            "San José de Uré, Coveñas, Barrancominas y Nuevo Belén de Bajirá.",
+        ),
+    ),
+    "nacion": Dataset(
+        id="5phs-yqfw",
+        nombre="MinHacienda - Gastos del Presupuesto General de la Nación",
+        unidad="un rubro del gasto de una entidad nacional en un mes",
+        campos_clave={"anio": "anio", "mes": "nombremes", "sector": "sector",
+                      "entidad": "nombreentidad", "cod_entidad": "codigoentidad",
+                      "tipo": "nombretipogasto", "concepto": "nombredetallegasto",
+                      "rubro": "nombrenivelrubrogasto", "bolsillo": "vigencia",
+                      "vigente": "apropiacionvigente",
+                      "comprometido": "compromisos", "pagado": "pagos"},
+        campos_resumen=("anio", "nombremes", "sector", "nombreentidad",
+                        "nombretipogasto", "nombredetallegasto", "vigencia",
+                        "apropiacionvigente", "compromisos", "obligaciones", "pagos"),
+        notas=(
+            "632.581 filas de 2019 a 2026, una foto por mes que ACUMULA desde "
+            "enero: sumar los meses de un año no significa nada. A 2026 le faltan "
+            "febrero y marzo.",
+            "Aquí sí se puede sumar sin fijar un nivel: solo publica los rubros "
+            "del final del árbol.",
+            "`vigencia` separa la del año de las reservas y las cuentas por pagar, "
+            "que ejecutan dinero de años anteriores y traen apropiación cero.",
+            "Filtrar por `anio` y `nombremes` contesta en medio segundo; una suma "
+            "sin filtro tarda 55.",
+            "Las regalías tampoco están aquí: van en un presupuesto propio, "
+            "bienal.",
+        ),
+    ),
+}
+
+
 # Fuentes que estuvieron en el registro y su entidad ha cerrado. Salen de las
 # familias para que ninguna herramienta gaste una consulta en ellas, y no se
 # borran del todo: siguen en el motor de privacidad —si reabren, volverán a traer
@@ -2547,7 +2726,7 @@ FAMILIAS = {
     "integridad": INTEGRIDAD, "educacion": EDUCACION, "territorio": TERRITORIO,
     "macro": MACRO, "fiscalia": FISCALIA, "regalias": REGALIAS,
     "forense": FORENSE, "operativos": OPERATIVOS, "conflicto": CONFLICTO,
-    "penitenciario": PENITENCIARIO, "agro": AGRO,
+    "penitenciario": PENITENCIARIO, "agro": AGRO, "presupuesto": PRESUPUESTO,
 }
 
 

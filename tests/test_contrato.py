@@ -15,7 +15,7 @@ import pytest
 from colombia_datos_mcp.adapters import bancomundial, socrata
 from colombia_datos_mcp.core import privacidad, texto
 from colombia_datos_mcp.core.errors import ErrorNoEncontrado
-from colombia_datos_mcp.domain import geo, secop
+from colombia_datos_mcp.domain import directorio, geo, presupuesto, secop
 from colombia_datos_mcp.registry import datasets as reg
 
 pytestmark = pytest.mark.contrato
@@ -1015,7 +1015,146 @@ async def test_los_dos_datasets_de_la_tienda_virtual_son_el_mismo_dato():
     )
 
 
-# ============================================================== inflación ===
+# ================================================ presupuesto e inflación ===
+GUADUAS = "212025320"
+
+
+async def test_el_codigo_del_chip_lleva_dentro_el_divipola():
+    """De esto depende que `co_presupuesto_ejecucion` acepte un DIVIPOLA. Las siete
+    excepciones y la isla de San Andrés están escritas en `directorio`."""
+    directorio_ = await directorio.todas()
+    r = await socrata.consultar(reg.DIVIPOLA_MUNICIPIOS.id,
+                                seleccionar="cod_mpio, nom_mpio, tipo_municipio", limite=2000)
+    fuera = []
+    for f in r["filas"]:
+        if "no municipalizada" in f["tipo_municipio"].lower():
+            continue
+        try:
+            e, _ = directorio._por_numero(directorio_, f["cod_mpio"])
+        except ErrorNoEncontrado:
+            fuera.append(f)
+            continue
+        comunes = set(texto.palabras(e.nombre)) & set(texto.palabras(f["nom_mpio"]))
+        if not comunes and directorio._junto(e.nombre) != directorio._junto(f["nom_mpio"]):
+            fuera.append((f, str(e)))
+    assert len(r["filas"]) > 1100
+    assert not fuera, f"municipios sin su entidad del CHIP: {fuera[:5]}"
+
+
+async def test_el_directorio_no_cambia_de_quien_habla():
+    """Los nombres que más se escriben, contra las 4.516 entidades de verdad."""
+    esperadas = {"Guaduas": GUADUAS, "Cali": "210176001", "Medellín": "210105001",
+                 "SENA": "26800000", "DIAN": "910300000", "IDU": "222011001",
+                 "Gobernación de Cundinamarca": "112525000", "Cauca": "111919000"}
+    reales = {n: (await directorio.resolver(n))[0].codigo for n in esperadas}
+    assert reales == esperadas
+
+
+async def test_las_hojas_del_presupuesto_suman_la_raiz():
+    """Cada desglose lee cuentas distintas. Si la fuente cambia el árbol, dejan de
+    dar el total, y `_avisa_descuadre` lo dice en la respuesta."""
+    for desglose in ("concepto", "sector", "programa", "ingresos"):
+        r = await presupuesto.ejecucion(entidad=GUADUAS, anio=2025, desglose=desglose)
+        assert "de diferencia en el reporte" not in r["texto"], desglose
+    r = await presupuesto.ejecucion(entidad=GUADUAS, formato="json")
+    cierres = {f["corte"]: f for f in r["estructurado"]["datos"]}
+    assert {"2023-12", "2024-12", "2025-12"} <= set(cierres)
+    assert "deberían ser iguales" not in r["texto"]
+
+
+async def test_la_programacion_de_ingresos_sigue_con_las_columnas_corridas():
+    """Si falla, la fuente lo ha arreglado: hay que leer cada columna por su nombre."""
+    r = await socrata.consultar(
+        reg.PRESUPUESTO["ingreso_programado"].id,
+        donde=f"codigo_entidad='{GUADUAS}' AND periodo='20251201' AND ambito_codigo='1'", limite=5)
+    fila, = r["filas"]
+    assert fila["cuenta"] == "A439" and fila["ambito_nombre"] == "INGRESOS"
+    assert fila["presupuesto_definitivo"] == "NO APLICA"
+    assert float(fila["nom_detalle_sectorial"]) > 1e10
+
+
+async def test_la_inversion_se_llama_distinto_en_cada_tabla():
+    cuentas = {}
+    for clave in ("gasto_programado", "gasto_ejecutado"):
+        r = await socrata.consultar(
+            reg.PRESUPUESTO[clave].id, seleccionar="cuenta, count(*) as n", agrupar="cuenta",
+            donde=f"codigo_entidad='{GUADUAS}' AND periodo='20251201' AND cuenta in ('2.3','2.99')")
+        cuentas[clave] = {f["cuenta"] for f in r["filas"]}
+    assert cuentas == {"gasto_programado": {"2.99"}, "gasto_ejecutado": {"2.3"}}
+
+
+async def test_el_presupuesto_del_anio_son_los_bolsillos_1_y_4():
+    """La fuente no lo dice: se dedujo de que así, y solo así, los gastos dan lo
+    mismo que los ingresos. Medido en los 116 municipios de Cundinamarca."""
+    de_cundinamarca = "periodo='20251201' AND codigo_entidad like '21__25%'"
+    gastos = await socrata.consultar(
+        reg.PRESUPUESTO["gasto_programado"].id,
+        seleccionar="codigo_entidad, cod_vigencia_del_gasto as bolsillo, "
+                    "sum(apropiacion_definitiva) as valor",
+        donde=f"cuenta='2' AND {de_cundinamarca}", agrupar="codigo_entidad, bolsillo", limite=5000)
+    ingresos = await socrata.consultar(
+        reg.PRESUPUESTO["ingreso_programado"].id,
+        seleccionar="codigo_entidad, sum(nom_detalle_sectorial::number) as valor",
+        donde=f"ambito_codigo='1' AND {de_cundinamarca}", agrupar="codigo_entidad", limite=5000)
+
+    def cuadran(bolsillos):
+        suma = {}
+        for f in gastos["filas"]:
+            if f["bolsillo"] in bolsillos:
+                suma[f["codigo_entidad"]] = suma.get(f["codigo_entidad"], 0) + float(f["valor"])
+        return sum(abs(suma.get(f["codigo_entidad"], 0) - float(f["valor"])) < 1000
+                   for f in ingresos["filas"])
+
+    assert {f["bolsillo"] for f in gastos["filas"]} <= set("123456")
+    del_anio, todos = cuadran("14"), cuadran("123456")
+    assert del_anio > 0.6 * len(ingresos["filas"]) > 3 * todos, (del_anio, todos)
+
+
+@pytest.mark.parametrize("desglose, minimo", [("municipios", 1050), ("departamentos", 30)])
+async def test_comparar_los_trae_a_casi_todos(desglose, minimo):
+    """Los ámbitos A438 a A441 y los cortes que ya reportó casi todo el mundo."""
+    r = await presupuesto.ejecucion(desglose=desglose, limite=1, formato="json")
+    assert r["estructurado"]["_meta"]["total_coincidencias"] >= minimo
+
+
+async def test_los_sectores_del_presupuesto_se_llaman_como_los_de_la_nacion():
+    """La inversión nacional usa los mismos códigos de programa, y ahí sí viene
+    escrito el sector. El código de la ENTIDAD es otra numeración: Empleo Público
+    es el sector 05 y tiene entidades en la 38."""
+    r = await socrata.consultar(
+        reg.PRESUPUESTO["nacion"].id,
+        seleccionar="substring(codigodetallegasto, 1, 2) as codigo, sector, count(*) as n",
+        donde="anio=2025 AND nombremes='Diciembre' AND codigotipogasto='C'",
+        agrupar="codigo, sector", ordenar="n", limite=1000)
+    suyos = {f["codigo"]: f["sector"] for f in r["filas"]}     # se queda el más frecuente
+    distintos = {c: s for c, s in suyos.items() if not set(texto.palabras(s))
+                 & set(texto.palabras(presupuesto.SECTORES.get(c, "")))}
+    assert set(presupuesto.SECTORES) - set(suyos) == {"45"}    # solo lo usan los territorios
+    assert not distintos, distintos
+
+
+async def test_el_pgn_trae_los_mismos_bolsillos_y_tipos_de_gasto():
+    r = await socrata.consultar(
+        reg.PRESUPUESTO["nacion"].id, seleccionar="vigencia, codigotipogasto as tipo, count(*) as n",
+        donde="anio=2025 AND nombremes='Diciembre'", agrupar="vigencia, tipo", limite=100)
+    assert {f["vigencia"] for f in r["filas"]} == {
+        "VigenciaActual", "Reservas Presupuestales", "Cuentas por Pagar"}
+    assert {f["tipo"] for f in r["filas"]} == set(presupuesto.TIPOS.values())
+
+
+async def test_las_entidades_nacionales_cambian_de_nombre_y_no_de_codigo():
+    """Por eso se busca por nombre y se filtra por código."""
+    r = await socrata.consultar(
+        reg.PRESUPUESTO["nacion"].id, seleccionar="codigoentidad, nombreentidad, count(*) as n",
+        donde="anio in (2019, 2026) AND nombremes='Noviembre'",
+        agrupar="codigoentidad, nombreentidad", limite=2000)
+    codigos = {}
+    for f in r["filas"]:
+        codigos.setdefault(f["nombreentidad"], set()).add(f["codigoentidad"])
+    assert not {n: c for n, c in codigos.items() if len(c) > 1}
+    assert len({f["codigoentidad"] for f in r["filas"]}) < len(codigos)
+
+
 async def test_el_ipc_del_banco_mundial_es_el_del_dane():
     """Los diciembres oficiales con base diciembre de 2018 = 100. De esta
     coincidencia depende que `co_macro_deflactar` pueda decir que usa el IPC."""

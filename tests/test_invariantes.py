@@ -75,6 +75,10 @@ EXENTAS = {
     "co_integridad_screening": "sus filas de resumen son una por fuente, lista fija; los detalles declaran el total con Total.union",
     "co_macro_convertir": "una sola fila calculada; ya usa mostrar_conteo=False",
     "co_macro_deflactar": "una fila por cada monto que le pasan; no trae filas de la fuente",
+    # Sus filas son sumas que hace la fuente, y se piden todos los grupos: el
+    # desglose más numeroso son los 1.103 municipios, para un cupo de 50.000.
+    "co_presupuesto_ejecucion": "agrega en la fuente y pagina después, con el total ya contado",
+    "co_presupuesto_nacion": "agrega en la fuente y pagina después, con el total ya contado",
 }
 
 
