@@ -829,7 +829,7 @@ galones o unidades.
 | `nxbk-nikm` BASE DE COCA | KILOGRAMO en todas | 177.570 |
 | `26zg-9p9r` COCAÍNA | **rota**: trae 0.002, 0.003, 0.005 | 156.187 |
 | `iat2-gskt` HEROÍNA | KILOGRAMO en todas | 11.018 |
-| `n997-hhiv` INSUMOS SÓLIDOS | KILOGRAMO (66.724) y kILOGRAMO (1.855) | 68.579 |
+| `n997-hhiv` INSUMOS SÓLIDOS | KILOGRAMO en todas | 68.744 |
 | `k2wp-tdv7` INSUMOS LÍQUIDOS | GALON (61.970) y UNIDAD (78) | 62.048 |
 | `s29y-2xjd` INFRAESTRUCTURA DE DROGA | UNIDAD en todas | 38.314 |
 | `dxs6-mdeg` MAQUINARIA | UNIDAD en todas | 8.012 |
@@ -848,8 +848,9 @@ Cuatro trampas que hay que repetir porque cuestan dinero:
   cantidades. La unidad real es el kilogramo; el campo no sirve para
   comprobarlo. Hay contrato que lo vigila, para poder decirlo el día que lo
   arreglen.
-- **`n997-hhiv` escribe la unidad de dos formas**, KILOGRAMO y kILOGRAMO:
-  agrupar por `unidad` devuelve dos grupos que son el mismo.
+- **`n997-hhiv` escribía la unidad de dos formas**, KILOGRAMO y kILOGRAMO, y la
+  fuente lo corrigió en otoño de 2026. Si trabajas con una descarga anterior,
+  agrupar por `unidad` te dará dos grupos que son el mismo.
 - **`k2wp-tdv7` no es homogéneo**: 61.970 filas en galones y 78 en unidades.
   Sumar la columna mezcla galones con bultos.
 - **`u8eq-92tb` tiene dos medidas.** `casos` cuenta masacres y `victimas`

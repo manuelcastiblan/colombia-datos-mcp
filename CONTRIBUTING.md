@@ -47,8 +47,11 @@ el Estado cambió algo: el esquema, la convención de acentos, un ID de dataset 
 el nombre con el que se registra una entidad. Hay que cambiar el código, no la
 prueba.
 
-Corre a diario en CI con `continue-on-error`, para que un cambio en
-`datos.gov.co` no bloquee un PR que no tiene nada que ver.
+Corre a diario en CI, nunca en un PR: un cambio en `datos.gov.co` no es culpa de
+quien propone otra cosa. **Si sale en rojo, algo cambió de verdad.** Lo que no se
+pudo comprobar porque la fuente no contestó se aparta en `tests/conftest.py`: sale
+como «NO VERIFICABLE», con su motivo en el resumen de la corrida, y solo la pone
+en rojo si pasa de la cuarta parte.
 
 ## Convenciones
 

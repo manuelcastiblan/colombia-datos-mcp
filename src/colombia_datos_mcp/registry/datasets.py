@@ -2210,9 +2210,9 @@ OPERATIVOS = {
                       "departamento": "departamento", "cantidad": "cantidad",
                       "unidad_medida": "unidad"},
         notas=(
-            "68.579 filas. La unidad viene con dos grafías: KILOGRAMO en "
-            "66.724 y kILOGRAMO —con la ka minúscula— en 1.855. Agrupar por "
-            "`unidad` devuelve dos grupos que son el mismo.",
+            "68.744 filas, `unidad` = KILOGRAMO en todas. Hasta otoño de 2026, "
+            "1.855 venían como kILOGRAMO y agrupar por ella partía el grupo en "
+            "dos: una descarga anterior todavía los trae separados.",
         ),
     ),
     "destruccion_infraestructura_droga": Dataset(
