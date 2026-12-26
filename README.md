@@ -891,8 +891,9 @@ La suite de contrato comprueba los supuestos sobre los que está construido el
 código: que DIVIPOLA y SECOP siguen acentuando, que el índice de texto sigue
 distinguiendo tildes, que los alias curados siguen resolviendo, que el registro
 envenenado de Medellín sigue ahí, que los IDs no rotaron. Corre a diario en CI y
-**su fallo no es un bug del servidor: es la señal de que el Estado cambió el
-esquema.**
+**su fallo no es un bug del servidor: es la señal de que el Estado cambió algo.**
+Si la fuente simplemente no contestó, la prueba sale como «no verificable» y no
+como fallo.
 
 ## Documentación
 

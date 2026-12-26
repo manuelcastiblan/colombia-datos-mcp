@@ -5,8 +5,8 @@ on:
     branches: [main]
   pull_request:
   schedule:
-    # La suite de contrato a diario: su fallo avisa de que el Estado cambió el
-    # esquema, no de que el servidor se rompiera. 06:20 UTC = 01:20 en Bogotá.
+    # La suite de contrato a diario: un rojo avisa de que el Estado cambió algo,
+    # no de que el servidor se rompiera. 06:20 UTC = 01:20 en Bogotá.
     - cron: "20 6 * * *"
   workflow_dispatch:
 
@@ -29,11 +29,13 @@ jobs:
 
   contrato:
     name: Contrato contra la API viva
-    # Solo en la corrida programada o a mano: no se golpea datos.gov.co en
-    # cada push, y un fallo suyo no debe bloquear un PR — no es culpa del PR.
+    # Solo en la corrida programada o a mano: no se golpea datos.gov.co en cada
+    # push, y por eso mismo no puede bloquear un PR. Y sin `continue-on-error`:
+    # con él, un cambio real de la fuente pasó diez noches en verde. Lo que sale
+    # en rojo ya no son los cortes de red, que `tests/conftest.py` aparta.
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    continue-on-error: true
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6

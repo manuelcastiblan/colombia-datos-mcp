@@ -46,7 +46,10 @@ async def test_el_filtro_plegado_seguiria_dando_cero():
 
 
 async def test_la_resolucion_si_encuentra_atlantico():
-    salida = await secop.buscar_contratos(departamento="Atlantico", detalle="conteo")
+    # Con fechas: si el `distinct` no llega a tiempo se compara texto, y sin
+    # acotar eso recorre 5,9 M de filas.
+    salida = await secop.buscar_contratos(departamento="Atlantico", detalle="conteo",
+                                          desde="2026-09-01", hasta="2026-09-30")
     assert "0 " not in salida["texto"].split("**")[1]
 
 
@@ -130,15 +133,18 @@ async def test_la_fecha_de_firma_trae_hora():
 
 
 async def test_el_plegado_en_servidor_encuentra_mas_que_el_literal():
-    """Cuantifica el defecto: plegar solo el término pierde las filas tildadas."""
-    ds = reg.SECOP["contratos"].id
-    literal = await socrata.consultar(
-        ds, seleccionar="count(*) as total",
-        donde="upper(nombre_entidad) like '%GOBERNACION%'")
-    plegado = await socrata.consultar(
-        ds, seleccionar="count(*) as total",
-        donde=f"{socrata.expr_sin_acentos('nombre_entidad')} like '%GOBERNACION%'")
-    assert int(plegado["filas"][0]["total"]) > int(literal["filas"][0]["total"])
+    """Cuantifica el defecto: plegar solo el término pierde las filas tildadas.
+
+    En septiembre de 2026 eran 4.354 de 8.042. Se mira una semana, y las dos
+    cuentas en el mismo recorrido: sobre la tabla entera agotaba el plazo.
+    """
+    r = await socrata.consultar(
+        reg.SECOP["contratos"].id,
+        seleccionar="count(*) as plegado, sum(case(upper(nombre_entidad) like "
+                    "'%GOBERNACION%', 1, true, 0)) as literal",
+        donde="fecha_de_firma between '2026-09-01' and '2026-09-08' AND "
+              f"{socrata.expr_sin_acentos('nombre_entidad')} like '%GOBERNACION%'")
+    assert int(r["filas"][0]["plegado"]) > int(r["filas"][0]["literal"]) > 0
 
 
 async def test_medellin_sigue_trayendo_separador_de_miles():
@@ -421,6 +427,15 @@ async def _cuenta(dataset_id, donde=None):
     return await socrata.contar(dataset_id, donde=donde)
 
 
+async def _hay_mas_de(dataset_id, campo, valor, n):
+    """Si hay más de `n` filas con ese valor, sin contarlas todas: la fuente para
+    en cuanto llega. Contarlas agotaba los 90 s en los estados financieros."""
+    r = await socrata.consultar_soql(
+        dataset_id, f"SELECT {campo} WHERE {campo} = '{socrata.escapa(valor)}' "
+                    f"LIMIT {n + 1} |> SELECT count(*) AS n")
+    return int(r["filas"][0]["n"]) > n
+
+
 # ------------------------------------------------------------------ RUES --
 async def test_rues_la_categoria_de_matricula_lleva_la_o_acentuada():
     """`domain.empresas` filtra las sociedades con este literal exacto. Si la
@@ -552,20 +567,16 @@ async def test_el_concepto_con_tilde_no_se_puede_pedir_por_igualdad():
 async def test_los_conceptos_sin_tilde_si_casan_por_igualdad():
     from colombia_datos_mcp.domain import empresas
     for concepto in empresas.CONCEPTOS_BALANCE:
-        n = await _cuenta(reg.EMPRESAS["eeff_situacion"].id,
-                          f"concepto = '{socrata.escapa(concepto)}'")
-        assert n > 1000, f"{concepto}: {n}"
+        assert await _hay_mas_de(reg.EMPRESAS["eeff_situacion"].id, "concepto",
+                                 concepto, 1000), concepto
 
 
 async def test_el_periodo_de_los_estados_financieros_es_relativo():
     """«Periodo Actual» no es un año: el año está en `fecha_corte`. Fijarlo es
     lo que evita duplicar cada corte con su comparativo."""
-    r = await socrata.consultar(
-        reg.EMPRESAS["eeff_situacion"].id,
-        seleccionar="periodo, count(*) as n", agrupar="periodo",
-        ordenar="n DESC", limite=3)
-    etiquetas = {f["periodo"] for f in r["filas"]}
-    assert "Periodo Actual" in etiquetas, etiquetas
+    for etiqueta in ("Periodo Actual", "Periodo Anterior"):
+        assert await _hay_mas_de(reg.EMPRESAS["eeff_situacion"].id, "periodo",
+                                 etiqueta, 100_000), etiqueta
 
 
 async def test_los_bancos_no_reportan_a_supersociedades():
@@ -833,7 +844,10 @@ async def test_cada_operativo_sigue_midiendo_lo_que_dice_su_unidad():
     cumplirse, las notas mienten sobre qué se puede sumar."""
     esperado = {"p72f-qcvk": "HECTAREA", "uvrw-m4tm": "HECTAREA",
                 "nxbk-nikm": "KILOGRAMO", "3cjd-phaj": "KILOGRAMO",
-                "g228-vp9d": "KILOGRAMO", "iat2-gskt": "KILOGRAMO"}
+                "g228-vp9d": "KILOGRAMO", "iat2-gskt": "KILOGRAMO",
+                # Traía además «kILOGRAMO» en 1.855 filas; lo corrigieron en
+                # otoño de 2026 y aquí se vigila que no vuelva.
+                "n997-hhiv": "KILOGRAMO"}
     fallan = []
     for did, unidad in esperado.items():
         r = await socrata.consultar(did, seleccionar="unidad, count(*) as n",
@@ -853,15 +867,6 @@ async def test_la_unidad_de_cocaina_sigue_trayendo_numeros():
     valores = [f.get("unidad") for f in r["filas"]]
     numericos = [v for v in valores if v and v.replace(".", "").isdigit()]
     assert numericos, f"`unidad` ya no trae números: {valores}"
-
-
-async def test_los_insumos_solidos_traen_la_ka_minuscula():
-    """KILOGRAMO y kILOGRAMO conviven: agrupar por `unidad` da dos grupos que
-    son el mismo."""
-    r = await socrata.consultar("n997-hhiv", seleccionar="unidad, count(*) as n",
-                                agrupar="unidad", ordenar="n DESC", limite=5)
-    valores = {f.get("unidad") for f in r["filas"]}
-    assert {"KILOGRAMO", "kILOGRAMO"} <= valores, valores
 
 
 async def test_masacres_cuenta_casos_y_victimas_por_separado():
