@@ -289,9 +289,11 @@ async def test_el_screening_enumera_lo_que_miro_aunque_no_encuentre_nada(
     alcance quede escrito: un cero sin alcance no se puede interpretar."""
     _instala(monkeypatch, {})
     r = await integridad.screening("900123456")
-    for ds in (integridad.SIRI, integridad.SECOP1, integridad.CONTADORES,
-               integridad.FISCAL, integridad.SECOP2):
+    for ds in (integridad.SIRI, integridad.SECOP1, integridad.FISCAL,
+               integridad.SECOP2):
         assert ds.id in r["texto"]
+    # Y lo que ya no puede mirar también consta: la fuente la cerró su entidad.
+    assert "contadores" in r["texto"]
     assert "NO ES UN CERTIFICADO" in r["texto"]
 
 

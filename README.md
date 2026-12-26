@@ -11,7 +11,7 @@ Legal), operativos de drogas y minería (MinDefensa), víctimas del conflicto
 FEDEARROZ). **34 herramientas, sin credenciales.**
 
 Núcleo completo, adaptador de Socrata, motor de privacidad y catorce familias con
-**138 datasets curados**, cada uno con su unidad de análisis medida. Falta el
+**137 datasets curados**, cada uno con su unidad de análisis medida. Falta el
 adaptador SDMX y el de ArcGIS.
 
 > **Si vas a citar una cifra de aquí, lee
@@ -142,12 +142,12 @@ colección era completa de por sí.
 | `co_crimen_serie` | Serie temporal de un delito desde 2003, por año o por mes |
 | `co_crimen_por_municipio` | Municipios con más casos de un delito en un año |
 | `co_crimen_comparar` | Varios delitos entre dos años, ordenados por variación |
-| `co_dossier_documento` | **Todo lo que el servidor sabe de un NIT**: RUES + SECOP + finanzas + 4 fuentes de sanciones, y qué miró |
+| `co_dossier_documento` | **Todo lo que el servidor sabe de un NIT**: RUES + SECOP + finanzas + sanciones, y qué miró |
 | `co_empresas_buscar` | RUES por razón social o documento; 9,4 M de matrículas |
 | `co_empresas_ficha` | Ficha mercantil de un documento: matrícula, forma jurídica, establecimientos, ranking |
 | `co_empresas_estados_financieros` | Activos, pasivos, patrimonio, ingresos y resultado reportados a Supersociedades |
 | `co_empresas_ranking` | Las más grandes por ingresos, activos, patrimonio o ganancia |
-| `co_integridad_screening` | Un documento contra las cinco fuentes de sanciones, enumerando lo que miró |
+| `co_integridad_screening` | Un documento contra las fuentes de sanciones, enumerando lo que miró |
 | `co_integridad_disciplinarias` | Sanciones del SIRI por documento, nombre o entidad |
 | `co_integridad_panorama` | El reparto de las sanciones del SIRI, sin identificar a nadie |
 | `co_integridad_sanciones_contratacion` | Multas de SECOP I y II a contratistas |
@@ -901,7 +901,7 @@ como fallo.
 |---|---|
 | [docs/herramientas.md](docs/herramientas.md) | Las 34 herramientas: parámetros, valores por defecto y topes. |
 | [docs/recetas.md](docs/recetas.md) | Secuencias que funcionan, con las trampas de cada una y cómo leer el sobre. |
-| [docs/fuentes.md](docs/fuentes.md) | Los 138 datasets: unidad de análisis, campos clave, joins y atribuciones. |
+| [docs/fuentes.md](docs/fuentes.md) | Los 137 datasets: unidad de análisis, campos clave, joins y atribuciones. |
 | [docs/arquitectura.md](docs/arquitectura.md) | Cómo está construido, y qué **no** hace todavía. |
 | [docs/operacion.md](docs/operacion.md) | Diagnóstico: caché, throttling, timeouts, y por qué el servidor no recoge tus cambios. |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Las capas de prueba y cómo añadir un dataset o un filtro. |

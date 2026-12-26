@@ -74,9 +74,14 @@ def test_el_microdato_declarado_existe_en_el_registro():
 
 
 def test_las_fuentes_personales_declaradas_existen():
-    conocidos = {d.id for d in reg.todos()}
+    conocidos = {d.id for d in reg.todos()} | set(reg.RETIRADOS)
     fantasmas = sorted(privacidad.PERSONALES - conocidos)
     assert not fantasmas, f"en PERSONALES y no en el registro: {fantasmas}"
+
+
+def test_lo_retirado_no_sigue_en_ninguna_familia():
+    """Estar en los dos sitios sería consultar una fuente que ya no contesta."""
+    assert not set(reg.RETIRADOS) & {d.id for d in reg.todos()}
 
 
 def test_toda_la_familia_forense_es_microdato():

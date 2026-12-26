@@ -71,7 +71,7 @@ EXENTAS = {
     "co_geo_cotejar_coordenadas": "compara dos fuentes y declara el total real de discrepancias",
     "co_crimen_comparar": "una fila por delito de una lista fija; no hay `$limit` que llenar",
     "co_empresas_ficha": "un documento concreto; declara el total de matrículas con cupo_entero y lo cuenta si no cabe",
-    "co_dossier_documento": "una fila por ámbito de una lista fija de nueve; no hay `$limit` que llenar",
+    "co_dossier_documento": "una fila por ámbito de una lista fija; no hay `$limit` que llenar",
     "co_integridad_screening": "sus filas de resumen son una por fuente, lista fija; los detalles declaran el total con Total.union",
     "co_macro_convertir": "una sola fila calculada; ya usa mostrar_conteo=False",
 }

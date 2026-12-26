@@ -545,20 +545,24 @@ igualdad con el entero (`nit = 899999068`) sí funciona.
 
 ## Sanciones y antecedentes
 
-Cinco fuentes, y lo primero que hay que decir de ellas es su tamaño:
+Cuatro fuentes, y lo primero que hay que decir de ellas es su tamaño:
 
 | Dataset | Filas | Trae documento | Para qué sirve de verdad |
 |---|---|---|---|
 | `iaeu-rcn6` · SIRI, Procuraduría | 42.124 | sí | Sanciones a servidores públicos y fuerza pública |
 | `4n4q-k399` · SECOP I, multas | 1.716 | **sí** | La única de contratación que se puede cruzar por documento |
 | `it5q-hg94` · SECOP II, multas | 588 | no | Casi nada: el 91 % son comentarios positivos |
-| `fs36-azrv` · Contadores, JCC | 1.451 | sí | Revisores fiscales sancionados |
 | `jr8e-e8tu` · Responsabilidad fiscal, CGR | **60** | sí | Nada: muestra residual parada en 2022 |
 
 **Ninguna consulta del servidor devuelve un cero desnudo sobre estas fuentes.**
 Un cero en una base de antecedentes se lee como un certificado limpio, y no lo
 es: son extracciones incompletas y con rezago. Los certificados con validez los
 expiden la Procuraduría, la Contraloría y la Policía en sus propios portales.
+
+Hubo una quinta: los contadores y revisores fiscales sancionados (`fs36-azrv`,
+1.451 filas). La Junta Central de Contadores la cerró —responde 403 y ya no sale
+en el catálogo—, así que está en `RETIRADOS` y una prueba de contrato avisará si
+vuelve.
 
 ### `iaeu-rcn6` — SIRI
 

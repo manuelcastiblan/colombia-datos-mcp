@@ -10,7 +10,7 @@ flowchart TD
     dominio["domain/ · catalogo · secop · geo · crimen · empresas · integridad<br/>educacion · macro · territorio · dossier · analisis · exportar"]
     adaptador["adapters/<br/>socrata.py · Discovery API + SODA<br/>geometria.py · límites del MGN por réplica"]
     fuente[("datos.gov.co")]
-    registro["registry/<br/>138 datasets en 14 familias<br/>unidad de análisis · campos clave · alias · atribuciones"]
+    registro["registry/<br/>137 datasets en 14 familias<br/>unidad de análisis · campos clave · alias · atribuciones"]
     nucleo["core/<br/>sobre · presupuesto · caché · HTTP · errores · coordenadas · texto"]
 
     cliente --> server --> dominio --> adaptador --> fuente
@@ -42,8 +42,8 @@ dominio nunca llama a `httpx` y el adaptador nunca sabe qué es un contrato.
 | `domain/nombres.py` | Lo que se le dice a quien busca por nombre: de quién es la cifra, y qué hay cuando no hay nada. |
 | `domain/agregacion.py` | Cuántos grupos hay de verdad. Lo usan las seis herramientas que agrupan; existe porque el mismo error apareció seis veces por separado. |
 | `domain/empresas.py` | RUES y Supersociedades: matrícula, establecimientos, estados financieros y ranking. |
-| `domain/integridad.py` | Las cinco fuentes de sanciones, y las cifras que explican por qué tres de ellas no sirven para lo que parece. |
-| `domain/dossier.py` | La vista por entidad en vez de por dataset: un documento contra siete fuentes, enumerando lo que miró. |
+| `domain/integridad.py` | Las cuatro fuentes de sanciones, y las cifras que explican por qué tres de ellas no sirven para lo que parece. |
+| `domain/dossier.py` | La vista por entidad en vez de por dataset: un documento contra todas las fuentes que lo admiten, enumerando lo que miró. |
 | `domain/educacion.py` | Saber 11 solo agregado, e indicadores municipales del MinEducación. |
 | `domain/territorio.py` | Índice de Desempeño Municipal del DNP. |
 | `domain/macro.py` | TRM por rango de vigencia y conversión a dólares, que no es deflactar. |
@@ -109,7 +109,7 @@ ahora la política. `core/privacidad.py` declara dos conjuntos:
 | Conjunto | Qué impone | Fuentes |
 |---|---|---|
 | `MICRODATO` | Nunca fila a fila, por ninguna vía y con ninguna finalidad | Saber 11, Saber Pro, Saber TyT |
-| `PERSONALES` | Filas solo con finalidad, y enmascaradas | RUES, SIRI, multas SECOP I, contadores, responsabilidad fiscal |
+| `PERSONALES` | Filas solo con finalidad, y enmascaradas | RUES, SIRI, multas SECOP I, responsabilidad fiscal |
 
 Las tres vías genéricas —`co_datos_consultar`, `co_datos_agregar` y
 `co_datos_exportar`— aceptan ahora `finalidad` y pasan por la misma puerta.

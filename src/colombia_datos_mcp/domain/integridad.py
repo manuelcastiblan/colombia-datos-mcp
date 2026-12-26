@@ -12,7 +12,6 @@ Lo que hay, verificado el 05-nov-2026:
 | SIRI, Procuraduría (`iaeu-rcn6`) | 42.124 | Sanciones a servidores públicos y fuerza pública |
 | SECOP I, multas (`4n4q-k399`) | 1.716 | La única con documento del contratista |
 | SECOP II, multas (`it5q-hg94`) | 588 | Casi nada, y el 91 % son comentarios positivos |
-| Contadores, JCC (`fs36-azrv`) | 1.451 | Revisores fiscales sancionados |
 | Responsabilidad fiscal, CGR (`jr8e-e8tu`) | 60 | Nada: muestra residual, parada en 2022 |
 
 **Cuatro cifras que cambian cómo se lee todo lo anterior.** En SIRI, de 42.124
@@ -29,6 +28,9 @@ signifique «sin antecedentes»**. Cada respuesta sin coincidencias lo dice con
 las cifras, en vez de devolver una tabla en blanco que parece una absolución.
 Los certificados los expiden la Procuraduría, la Contraloría y la Policía en
 sus propios portales, con captcha y con responsabilidad jurídica detrás.
+
+Hubo una quinta, la de contadores sancionados (`fs36-azrv`), que la Junta Central
+de Contadores cerró: está en `registry.RETIRADOS`.
 """
 
 from __future__ import annotations
@@ -47,14 +49,12 @@ _LIC = "CC BY-SA 4.0"
 SIRI = reg.INTEGRIDAD["siri"]
 SECOP1 = reg.INTEGRIDAD["sanciones_secop1"]
 SECOP2 = reg.INTEGRIDAD["sanciones_secop2"]
-CONTADORES = reg.INTEGRIDAD["sanciones_contadores"]
 FISCAL = reg.INTEGRIDAD["responsabilidad_fiscal"]
 
 _ATRIB = {
     SIRI.id: "Procuraduría General de la Nación",
     SECOP1.id: "Agencia Nacional de Contratación Pública - Colombia Compra Eficiente",
     SECOP2.id: "Agencia Nacional de Contratación Pública - Colombia Compra Eficiente",
-    CONTADORES.id: "Unidad Administrativa Especial Junta Central de Contadores",
     FISCAL.id: "Contraloría General de la República",
 }
 
@@ -120,7 +120,7 @@ def _clave_fecha(fila: dict) -> str:
 
 async def screening(documento: str, finalidad: str | None = None,
                     limite: int = 10, formato: str = "tabla"):
-    """Busca un documento en las cinco fuentes de sanciones, de una vez.
+    """Busca un documento en las fuentes de sanciones, de una vez.
 
     Devuelve una fila por fuente con cuántas coincidencias hay y el detalle de
     las que se encontraron. El valor no está en las coincidencias —casi siempre
@@ -146,8 +146,6 @@ async def screening(documento: str, finalidad: str | None = None,
         (SECOP1, "documento_contratista", None,
          ("nombre_contratista", "nombre_entidad", "numero_de_resolucion",
           "valor_sancion", "fecha_de_publicacion")),
-        (CONTADORES, "c_dula", None,
-         ("contador", "tipo", "resoluci_n", "fecha_resoluci_n", "meses")),
         (FISCAL, "n_mero_de_identificaci_n", None,
          ("raz_n_social_de_la_entidad", "tipo_de_sanci_n_multa",
           "monto_de_la_multa_o_sanci", "fecha_de_resoluci_n_que")),
@@ -187,10 +185,10 @@ async def screening(documento: str, finalidad: str | None = None,
                     "coincidencias": "no cruzable por documento"})
 
     detalles = privacidad.redacta_filas(detalles, persona_juridica=juridica)
-    # Las cinco filas de resumen son una colección cerrada; los detalles vienen
+    # Las filas de resumen son una colección cerrada; los detalles vienen
     # con `$limit` por fuente. Lo que no consta es cuántos detalles hay, así que
     # el total se declara desconocido en vez de sumar lo que llegó.
-    # `mostrar_conteo=False` porque la respuesta son DOS tablas en una: cinco
+    # `mostrar_conteo=False` porque la respuesta son DOS tablas en una: las
     # filas de resumen, una por fuente, más los detalles. Contarlas juntas daba
     # «5 fila(s) de 0 coincidencias», que es verdad por separado y absurdo
     # leído seguido. El `Total` se conserva para poder avisar si alguna fuente
@@ -200,7 +198,7 @@ async def screening(documento: str, finalidad: str | None = None,
         consulta = privacidad.redacta_consulta(consulta, documento)
     sobre = Sobre(datos=resumen + detalles, total=Total.union(trozos),
                   mostrar_conteo=False, consulta=consulta,
-                  fuente=Fuente(id="screening", nombre="Cinco fuentes de sanciones",
+                  fuente=Fuente(id="screening", nombre="Fuentes de sanciones",
                                 licencia=_LIC))
     if not juridica:
         sobre.advertir(privacidad.AVISO_CONSULTA_REDACTADA)
@@ -220,6 +218,10 @@ async def screening(documento: str, finalidad: str | None = None,
     sobre.advertir(
         "La Responsabilidad Fiscal de la Contraloría tiene 60 filas y está "
         "parada desde el 23-mar-2022: su cero no informa de nada."
+    )
+    sobre.advertir(
+        "Las sanciones a contadores y revisores fiscales no se miran: la Junta "
+        "Central de Contadores cerró su dataset."
     )
     if not juridica:
         privacidad.avisa(sobre, finalidad=finalidad)
