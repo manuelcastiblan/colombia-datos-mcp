@@ -12,7 +12,7 @@ el código. Si una deja de cumplirse, hay que cambiar el código, no la prueba.
 
 import pytest
 
-from colombia_datos_mcp.adapters import socrata
+from colombia_datos_mcp.adapters import bancomundial, socrata
 from colombia_datos_mcp.core import privacidad, texto
 from colombia_datos_mcp.core.errors import ErrorNoEncontrado
 from colombia_datos_mcp.domain import geo, secop
@@ -1013,3 +1013,14 @@ async def test_los_dos_datasets_de_la_tienda_virtual_son_el_mismo_dato():
         f"órdenes distintas: usqp-5nsn {a['filas'][0]['d']} vs "
         f"3hdv-smhz {b['filas'][0]['d']}"
     )
+
+
+# ============================================================== inflación ===
+async def test_el_ipc_del_banco_mundial_es_el_del_dane():
+    """Los diciembres oficiales con base diciembre de 2018 = 100. De esta
+    coincidencia depende que `co_macro_deflactar` pueda decir que usa el IPC."""
+    serie = await bancomundial.ipc()
+    oficiales = {2019: 103.80, 2020: 105.48, 2021: 111.41, 2022: 126.03, 2023: 137.72, 2024: 144.88}
+    medidos = {a: round(serie[f"{a}-12"] / serie["2018-12"] * 100, 2) for a in oficiales}
+    assert medidos == oficiales
+    assert (len(serie), next(iter(serie))) >= (475, "1987-01")

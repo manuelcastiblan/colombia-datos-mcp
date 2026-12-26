@@ -2517,12 +2517,12 @@ SIN_FUENTE_ABIERTA = {
         "más cercano es la población de 5 a 16 años del MinEducación "
         "(nudc-7mev), que no sirve para eso."
     ),
-    "ipc": (
-        "El IPC del DANE y las series del Banco de la República no están en "
-        "datos.gov.co ni tienen API REST pública documentada. Sin IPC no hay "
-        "deflactor, así que los montos de SECOP siguen siendo nominales. Lo que "
-        "sí hay es la TRM (32sa-8pi3), que permite convertir a dólares de la "
-        "fecha del contrato."
+    "ipc_por_ciudad_o_producto": (
+        "El DANE no publica el IPC por API, y en datos.gov.co no está. Lo que hay "
+        "es el índice TOTAL nacional, mes a mes desde 1987, que el Banco Mundial "
+        "sí sirve y que coincide con el del DANE a dos decimales: con él deflacta "
+        "co_macro_deflactar. Por ciudad, por nivel de ingreso o por producto no "
+        "hay forma: esos solo salen en los anexos de Excel del DANE."
     ),
     "rama_judicial": (
         "El EXPEDIENTE judicial —la consulta de procesos de la Rama—, la "

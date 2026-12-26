@@ -1,12 +1,14 @@
 """Pruebas de extremo a extremo a través de la capa MCP, con red simulada."""
 
 import json
+import re
 
 import pytest
 from fastmcp.exceptions import ToolError
 
 from colombia_datos_mcp.adapters import socrata
 from colombia_datos_mcp.core.cache import Cache
+from colombia_datos_mcp.registry import datasets as reg
 from colombia_datos_mcp.server import mcp
 
 from .fixtures import CATALOGO, CONTRATOS
@@ -41,6 +43,7 @@ async def test_inventario_de_herramientas():
         "co_educacion_saber11", "co_educacion_indicadores",
         "co_territorio_desempeno",
         "co_macro_trm", "co_macro_convertir", "co_macro_tasas",
+        "co_macro_deflactar",
     }
     # Exportar es la ÚNICA que escribe, y no puede anunciarse como solo lectura:
     # el cliente decide con esa anotación si pedir confirmación al usuario.
@@ -58,6 +61,32 @@ async def test_toda_herramienta_esta_documentada():
 async def test_playbook_presente():
     assert "detalle=\"conteo\"" in mcp.instructions
     assert "RADIO TELEVISION NACIONAL DE COLOMBIA." in mcp.instructions
+
+
+async def test_el_playbook_no_nombra_herramientas_que_no_existen():
+    """Ni en el manual ni en las descripciones: un nombre que no existe manda al
+    modelo a llamarlo, y el error que recibe no dice cuál era el bueno."""
+    tools = await mcp.list_tools()
+    nombres = {t.name for t in tools}
+    textos = [mcp.instructions] + [t.description for t in tools] + list(
+        reg.SIN_FUENTE_ABIERTA.values())
+    citadas = {n for texto in textos for n in re.findall(r"\bco_[a-z0-9]+_[a-z0-9_]+", texto)}
+    assert citadas <= nombres, citadas - nombres
+
+
+async def test_los_montos_a_deflactar_viajan_como_objeto(monkeypatch):
+    """`montos` es el único argumento que no es un texto ni un número: se prueba a
+    través del protocolo, donde llega como JSON y con las cifras como quieran venir."""
+    from colombia_datos_mcp.adapters import bancomundial
+
+    async def ipc():
+        return {f"{a}-{m:02d}": 100.0 + a - 2018 for a in range(2018, 2027) for m in range(1, 13)}
+    monkeypatch.setattr(bancomundial, "ipc", ipc)
+    r = await mcp.call_tool("co_macro_deflactar", {
+        "montos": {"2023": 105000000, "2026-05": 1.08e8}, "a_pesos_de": "2026", "formato": "json"})
+    datos = r.structured_content["datos"]
+    assert [f["en pesos de 2026"] for f in datos] == [108000000, 108000000]
+    assert datos[1]["%_real"] == 0.0
 
 
 async def test_recursos_publicados():

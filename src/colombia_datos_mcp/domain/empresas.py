@@ -498,8 +498,8 @@ async def estados_financieros(documento: str, anio: int = 0, limite: int = 30,
         f"co_datos_consultar sobre {EEFF_SITUACION.id}."
     )
     sobre.advertir(
-        "Montos nominales del año de cada corte, sin deflactar. Comparar dos "
-        "cortes compara pesos de distinto poder de compra."
+        "Montos nominales del año de cada corte. Comparar dos cortes compara "
+        "pesos de distinto poder de compra: antes, co_macro_deflactar."
     )
     return sobre.render(lambda f: fmt.tabla_markdown(f), formato=formato)
 
