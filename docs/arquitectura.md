@@ -343,7 +343,10 @@ Ninguna fuente colombiana publica sus cuotas. El límite existe, simplemente no
 se conoce, así que el servidor se autolimita a ciegas:
 
 - **Token bucket por host**, `CO_REQ_POR_SEGUNDO` = 5.
-- **Reintentos** con backoff exponencial y jitter, `CO_MAX_REINTENTOS` = 4.
+- **Reintentos** con backoff exponencial y jitter, `CO_MAX_REINTENTOS` = 4. Un
+  plazo agotado se reintenta una sola vez: casi siempre es una consulta demasiado
+  pesada, y con los 90 s de Socrata cuatro intentos eran seis minutos de espera
+  para acabar en el mismo error.
   Reintentables: 202 —el «Request Processing» de Socrata para queries lentas—,
   408, 429, 500, 502, 503, 504. Un 4xx no reintentable se lanza de inmediato:
   reintentar solo amplifica el problema.

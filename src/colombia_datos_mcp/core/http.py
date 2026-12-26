@@ -34,6 +34,10 @@ USER_AGENT = os.environ.get(
 
 REQ_POR_SEGUNDO = float(os.environ.get("CO_REQ_POR_SEGUNDO", "5"))
 MAX_REINTENTOS = int(os.environ.get("CO_MAX_REINTENTOS", "4"))
+# Un plazo agotado no es un corte de red: casi siempre es una consulta demasiado
+# pesada, y repetirla igual vuelve a agotarlo. Con los 90 s de Socrata, cuatro
+# intentos eran seis minutos de espera para acabar en el mismo error.
+MAX_PLAZOS_AGOTADOS = 2
 
 # Reintentables. 202 es el "Request Processing" de Socrata para queries lentas.
 REINTENTABLES = {202, 408, 429, 500, 502, 503, 504}
@@ -42,26 +46,31 @@ TIMEOUTS = {"arcgis": 30.0, "socrata": 90.0, "defecto": 45.0}
 
 
 class _Cubeta:
-    """Token bucket por host. Perfiles de tolerancia distintos por backend."""
+    """Token bucket por host. Perfiles de tolerancia distintos por backend.
+
+    Sin candado a propósito. Un `asyncio.Lock` se ata al event loop en cuanto
+    alguien hace cola en él, y esta cubeta vive lo que el proceso: con otro loop
+    —una prueba, un `asyncio.run` por llamada— siete de cada ocho peticiones
+    simultáneas morían con «is bound to a different event loop». Reservar turno
+    es una cuenta sin ningún `await` en medio: no hay nada que proteger.
+    """
 
     def __init__(self, tasa: float):
         self.tasa = tasa
         self.tokens = tasa
         self.marca = time.monotonic()
-        self._lock = asyncio.Lock()
 
     async def esperar(self) -> None:
-        async with self._lock:
-            ahora = time.monotonic()
-            self.tokens = min(self.tasa, self.tokens + (ahora - self.marca) * self.tasa)
-            self.marca = ahora
-            if self.tokens < 1:
-                espera = (1 - self.tokens) / self.tasa
-                await asyncio.sleep(espera)
-                self.tokens = 0
-                self.marca = time.monotonic()
-            else:
-                self.tokens -= 1
+        ahora = time.monotonic()
+        self.tokens = min(self.tasa, self.tokens + (ahora - self.marca) * self.tasa)
+        self.marca = ahora
+        self.tokens -= 1                  # en negativo: turnos ya reservados
+        if self.tokens < 0:
+            try:
+                await asyncio.sleep(-self.tokens / self.tasa)
+            except asyncio.CancelledError:
+                self.tokens += 1          # quien se va devuelve el suyo
+                raise
 
 
 class _Breaker:
@@ -176,13 +185,14 @@ class ClienteHTTP:
         cubeta = self._cubetas.setdefault(host, _Cubeta(REQ_POR_SEGUNDO))
         cliente = await self._asegura_cliente()
 
-        ultimo = None
+        ultimo, agotados = None, 0
         for intento in range(MAX_REINTENTOS):
             sugerida = None
             await cubeta.esperar()
             try:
                 r = await cliente.get(url, params=params, headers=headers)
-            except httpx.TimeoutException as exc:
+            except httpx.TimeoutException:
+                agotados += 1
                 ultimo = ErrorTimeout(
                     f"Tiempo agotado consultando {host}.",
                     "Reduce el rango de fechas o añade filtros; las agregaciones sin "
@@ -208,7 +218,7 @@ class ClienteHTTP:
                 sugerida = _retry_after(r)
             # Tras el último intento no hay nada que esperar: dormir aquí solo
             # retrasaba el error unos segundos sin cambiarlo.
-            if intento == MAX_REINTENTOS - 1:
+            if intento == MAX_REINTENTOS - 1 or agotados == MAX_PLAZOS_AGOTADOS:
                 break
             espera = (2 ** intento) * 0.5 + random.uniform(0, 0.4)
             # Si la fuente dice cuánto esperar, se le hace caso: es la única
@@ -229,7 +239,10 @@ class ClienteHTTP:
                 "Revisa los nombres de columna con la herramienta de esquema antes de filtrar.",
             )
         if codigo == 403:
-            if os.environ.get("SOCRATA_APP_TOKEN"):
+            # Por el mensaje y no por tener token: un dataset que la entidad cerró
+            # también da 403 («You must be logged in…»), y culpar al token mandaría
+            # a quitarlo sin que eso arreglara nada.
+            if "app_token" in cuerpo.lower():
                 return ErrorConfig(
                     f"{host} devolvió 403 con token configurado: el SOCRATA_APP_TOKEN es inválido.",
                     "Verifica el token o quítalo: el servidor funciona sin él.",

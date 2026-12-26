@@ -123,8 +123,9 @@ caché es *best-effort*: si el disco falla, el servidor sigue sin ella.
 
 ## Consultas lentas o que expiran
 
-El timeout contra Socrata es de 90 s, con hasta 4 intentos. Lo que expira casi
-siempre son **agregaciones sin filtro** sobre datasets de millones de filas.
+El plazo contra Socrata es de 90 s. Un corte de conexión, un 429 o un 5xx se
+intentan hasta 4 veces; un plazo agotado, dos. Lo que expira casi siempre son
+**agregaciones sin filtro** sobre datasets de millones de filas.
 
 Órdenes de magnitud medidos sobre `jbjy-vk9h` (~5,9 M filas):
 

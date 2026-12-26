@@ -74,7 +74,7 @@ Todas son opcionales y tienen valores conservadores.
 | `CO_EXPORT_DIR` | `~/colombia-datos-export` | Único directorio donde `co_datos_exportar` puede escribir. |
 | `CO_GEOMETRIA_URL` | réplica del MGN 2018 | De dónde bajar los límites municipales. Configurable porque la fuente oficial no publica capa municipal. Apuntarla a la capa departamental del IGAC NO funciona: los campos no casan y el adaptador lo rechaza. |
 | `CO_REQ_POR_SEGUNDO` | `5` | Autolímite por host. |
-| `CO_MAX_REINTENTOS` | `4` | Intentos por petición antes de rendirse. |
+| `CO_MAX_REINTENTOS` | `4` | Intentos por petición antes de rendirse. Un plazo agotado se reintenta una sola vez, sea cual sea este número. |
 | `CO_USER_AGENT` | `colombia-datos-mcp/<versión> (+URL del repo)` | Identificación ante la fuente. |
 
 ## Qué devuelve: un ejemplo real
