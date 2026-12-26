@@ -197,6 +197,35 @@ def lleva_todas(nombre, terminos: list[str], enteras=None) -> bool:
         and any(p.startswith(t) for p in suyas) for t in faltan)
 
 
+# Las que una sigla se salta: la DIAN es la Dirección de Impuestos y Aduanas
+# Nacionales, y la JEP, la Jurisdicción Especial para la Paz.
+_MUDAS = _CONECTORES | {"A", "CON", "E", "EN", "PARA", "POR"}
+# Las que no son iniciales y de todos modos usa todo el mundo.
+_SIGLAS = {"SENA": ["SERVICIO", "NACIONAL", "APRENDIZAJE"],
+           "INVIAS": ["INSTITUTO", "NACIONAL", "VIAS"],
+           "INPEC": ["INSTITUTO", "NACIONAL", "PENITENCIARIO", "CARCELARIO"]}
+
+
+def despliega_siglas(nombre, terminos) -> list[str]:
+    """Los términos, con cada sigla cambiada por las palabras que la forman.
+
+    Se pregunta por la DIAN, EPM o la CAR, y el nombre oficial casi nunca lleva la
+    sigla. Es sigla el término que no está en el nombre y sí en sus iniciales
+    seguidas.
+    """
+    suyas = [p for p in trocea(nombre) if p not in _MUDAS]
+    iniciales = "".join(p[0] for p in suyas)
+    salida = []
+    for t in terminos:
+        i = iniciales.find(t) if 3 <= len(t) <= 6 and t not in suyas else -1
+        if i >= 0:
+            salida += suyas[i:i + len(t)]
+        else:
+            conocida = _SIGLAS.get(t, [t])
+            salida += conocida if set(conocida) <= set(suyas) else [t]
+    return salida
+
+
 _AGUDA = dict(zip("AEIOU", "ÁÉÍÓÚ"))
 _GRAVE = dict(zip("AEIOU", "ÀÈÌÒÙ"))
 

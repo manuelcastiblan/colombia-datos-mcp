@@ -43,6 +43,8 @@ async def test_inventario_de_herramientas():
         "co_educacion_saber11", "co_educacion_indicadores",
         "co_territorio_desempeno",
         "co_macro_trm", "co_macro_convertir", "co_macro_tasas",
+        # Presupuesto e inflación.
+        "co_presupuesto_ejecucion", "co_presupuesto_nacion",
         "co_macro_deflactar",
     }
     # Exportar es la ÚNICA que escribe, y no puede anunciarse como solo lectura:

@@ -5,6 +5,8 @@ Las cifras que se afirman aquí salen de medir las tres estrategias contra los
 que un cambio de estrategia tenga que volver a justificarse.
 """
 
+import pytest
+
 from colombia_datos_mcp.adapters import socrata
 from colombia_datos_mcp.core import texto
 
@@ -112,3 +114,25 @@ def test_texto_libre_vacio_o_solo_espacios_no_filtra():
 def test_filtro_en_usa_los_literales_exactos_y_escapa():
     assert socrata.filtro_en("departamento", ["Atlántico"]) ==         "departamento in ('Atlántico')"
     assert "O''Brien" in socrata.filtro_en("proveedor_adjudicado", ["O'Brien"])
+
+
+@pytest.mark.parametrize("nombre, sigla, casa", [
+    ("Dirección de Impuestos y Aduanas Nacionales", "DIAN", True),
+    ("Instituto de Desarrollo Urbano", "IDU", True),
+    ("Jurisdicción Especial para la Paz", "JEP", True),
+    ("Corporación Autónoma Regional de Cundinamarca", "CAR", True),   # las primeras iniciales
+    ("Servicio Nacional de Aprendizaje", "SENA", True),               # no son iniciales
+    ("Instituto Nacional de Vías", "INVIAS", True),
+    ("Instituto de Deportes de Macondo", "IDU", False),
+    ("Banco de la República", "BR", False),                           # dos letras no son sigla
+])
+def test_una_sigla_casa_con_el_nombre_que_abrevia(nombre, sigla, casa):
+    """El nombre oficial casi nunca lleva la sigla con la que se conoce la entidad."""
+    desplegada = texto.despliega_siglas(nombre, [sigla])
+    assert (desplegada != [sigla]) is casa
+    if casa:
+        assert texto.lleva_todas(nombre, desplegada)
+
+
+def test_una_palabra_del_nombre_no_se_toma_por_sigla():
+    assert texto.despliega_siglas("Hospital San José de Sena", ["SENA"]) == ["SENA"]

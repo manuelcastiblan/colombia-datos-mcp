@@ -22,12 +22,13 @@ from .adapters import socrata
 from .core.errors import CoDatosError
 from .core import privacidad
 from .domain import (analisis, catalogo, crimen, dossier, educacion, empresas,
-                     exportar, geo, integridad, macro, secop, territorio)
+                     exportar, geo, integridad, macro, presupuesto, secop, territorio)
 from .registry import datasets as reg
 
 PLAYBOOK = """
 Servidor de datos públicos de Colombia: catálogo nacional, contratación,
-criminalidad, territorio, registro mercantil, sanciones, educación y macro.
+presupuesto, criminalidad, territorio, registro mercantil, sanciones,
+educación y macro.
 
 CÓMO TRABAJAR AQUÍ
 
@@ -62,6 +63,9 @@ CÓMO TRABAJAR AQUÍ
 12. En el RUES una fila es una MATRÍCULA, no una empresa: 5.091.481 de las
    9.436.330 están canceladas. Y el número puede estar en `nit` o solo en
    `numero_identificacion`; las herramientas del servidor miran las dos.
+13. Los contratos no dicen cuánta plata tenía la entidad ni cuánta pagó. Eso es
+   co_presupuesto_ejecucion para municipios, departamentos y sus entidades, y
+   co_presupuesto_nacion para ministerios e institutos nacionales.
 
 DATOS DE PERSONAS
 
@@ -90,6 +94,9 @@ Dilo cuando te lo pidan, en vez de buscar un sustituto que no lo es:
   la población de 5 a 16 años del MinEducación, que no sirve de denominador.
 - NO hay IPC por ciudad ni por producto, solo el total nacional: con ese
   deflacta co_macro_deflactar.
+- NO hay salarios de nadie. Sí cuánto gasta en personal cada entidad
+  territorial: co_presupuesto_ejecucion con desglose="concepto".
+- NO está la plata de regalías en el presupuesto: lleva uno aparte.
 - NO hay expediente judicial —la consulta de procesos de la Rama, la
   Registraduría, el RUNT, el SIMIT ni el Boletín de Deudores Morosos: eso
   solo se consulta por formulario web con captcha—. Lo que SÍ hay es el SPOA
@@ -694,6 +701,56 @@ async def co_territorio_desempeno(municipio: str = "", departamento: str = "",
         municipio=municipio or None, departamento=departamento or None,
         anio=anio, indicador=indicador, limite=limite, formato=formato,
         grafica=grafica))
+
+
+# ----------------------------------------------- presupuesto ----
+@mcp.tool(annotations=SOLO_LECTURA)
+async def co_presupuesto_ejecucion(entidad: str = "", departamento: str = "",
+                                   anio: int = 0, trimestre: int = 0,
+                                   desglose: str = "anio", orden: str = "presupuesto",
+                                   limite: int = 25, offset: int = 0,
+                                   formato: str = "tabla") -> ToolResult:
+    """Cuánto puede gastar un municipio, un departamento o una de sus entidades,
+    cuánto ha comprometido y cuánto ha pagado. Trimestral, desde 2023.
+
+    `entidad`: nombre, NIT, DIVIPOLA o código CHIP. Con ella, `desglose` es "anio"
+    (la serie), "concepto" (personal, inversión, deuda…), "sector", "programa",
+    "producto", "fuente" (de dónde sale la plata) o "ingresos".
+
+    Sin entidad, `desglose` "municipios" o "departamentos" los compara;
+    `departamento` deja solo los de uno, y `orden` es "presupuesto",
+    "mayor_ejecucion" o "menor_ejecucion".
+
+    Las cifras acumulan desde enero: los trimestres no se suman entre sí, y a
+    mitad de año toda ejecución parece baja. No incluye las regalías. Lo nacional
+    está en co_presupuesto_nacion.
+    """
+    return await _ejecuta(presupuesto.ejecucion(
+        entidad=entidad or None, departamento=departamento or None, anio=anio or None,
+        trimestre=trimestre or None, desglose=desglose, orden=orden, limite=limite,
+        offset=offset, formato=formato))
+
+
+@mcp.tool(annotations=SOLO_LECTURA)
+async def co_presupuesto_nacion(entidad: str = "", sector: str = "", tipo: str = "",
+                                anio: int = 0, mes: str = "", desglose: str = "anio",
+                                limite: int = 25, offset: int = 0,
+                                formato: str = "tabla") -> ToolResult:
+    """El Presupuesto General de la Nación: lo apropiado, comprometido y pagado por
+    ministerios, institutos y entes de control. Mensual, desde 2019.
+
+    `entidad` acepta siglas (SENA, ICBF, MinTIC) y `tipo` es "funcionamiento",
+    "deuda" o "inversion". `desglose`: "anio", "mes", "sector", "entidad", "tipo",
+    "concepto" o "rubro".
+
+    Sin `mes` toma el último publicado de cada año. Los meses acumulan desde
+    enero, así que no se suman. Alcaldías y gobernaciones van en
+    co_presupuesto_ejecucion.
+    """
+    return await _ejecuta(presupuesto.nacion(
+        entidad=entidad or None, sector=sector or None, tipo=tipo or None,
+        anio=anio or None, mes=mes or None, desglose=desglose, limite=limite,
+        offset=offset, formato=formato))
 
 
 # ------------------------------------------------------------------ macro ----
